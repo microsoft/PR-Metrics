@@ -256,7 +256,7 @@ jobs:
 
   upload-coverage:
     if: ${{ always() }}
-    name: Upload Code Coverage
+    name: Verify Code Coverage Upload
     needs:
       - build
       - publish-coverage
