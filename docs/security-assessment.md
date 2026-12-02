@@ -106,13 +106,11 @@ manipulation.
 **Mitigations**:
 
 - The `package-lock.json` file pins exact dependency versions and integrity
-  hashes, preventing unexpected updates. The checked-in `.npmrc` files use the
-  Microsoft Package Feed Proxy for root and task-local npm commands; Azure
-  Pipelines builds override this at runtime with an explicit Office npm feed
-  instead. Neither active pipeline path resolves dependencies by directly
-  configuring `registry.npmjs.org`. Registry tarball URLs are omitted from
-  `package-lock.json`; the pinned version and integrity hash for each package are
-  the integrity controls that npm verifies on every install (see
+  hashes, preventing unexpected updates. Public GitHub Actions builds use the
+  public npm registry without feed credentials. Azure Pipelines builds use the
+  authenticated Office Azure Artifacts feed. Registry tarball URLs are omitted
+  from `package-lock.json`; the pinned version and integrity hash for each
+  package are the integrity controls that npm verifies on every install (see
   [Dependency Management][dependencymanagement]).
 - [CodeQL][codeql] analyzes the codebase for security vulnerabilities on every
   pull request.
