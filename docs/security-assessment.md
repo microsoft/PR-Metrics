@@ -106,9 +106,10 @@ manipulation.
 **Mitigations**:
 
 - The `package-lock.json` file pins exact dependency versions and integrity
-  hashes, preventing unexpected updates. Public GitHub Actions builds use the
-  public npm registry without feed credentials. Azure Pipelines builds use the
-  authenticated Office Azure Artifacts feed. Registry tarball URLs are omitted
+  hashes, preventing unexpected updates. Public GitHub Actions builds and Azure
+  Pipelines pull request validation use public npm without feed credentials.
+  Production Azure Pipelines builds and releases use the authenticated Office
+  Azure Artifacts feed. Registry tarball URLs are omitted
   from `package-lock.json`; the pinned version and integrity hash for each
   package are the integrity controls that npm verifies on every install (see
   [Dependency Management][dependencymanagement]).
