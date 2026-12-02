@@ -23,31 +23,42 @@ defaults:
 
 jobs:
   pr-metrics:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'pull_request'
     name: PR Metrics
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: write
+    env:
+      SAME_REPOSITORY_PR: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
-      - name: Checkout
+      - if: env.SAME_REPOSITORY_PR != 'true'
+        name: Report No Work for Fork
+        run: Write-Output -InputObject 'PR Metrics does not update fork pull requests.'
+
+      - if: env.SAME_REPOSITORY_PR == 'true'
+        name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Install Node.js
+      - if: env.SAME_REPOSITORY_PR == 'true'
+        name: Install Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.18.1
 
-      - name: npm – Install Dependencies
+      - if: env.SAME_REPOSITORY_PR == 'true'
+        name: npm – Install Dependencies
         run: npm ci
 
-      - name: npm – Build Candidate
+      - if: env.SAME_REPOSITORY_PR == 'true'
+        name: npm – Build Candidate
         run: npm run build:package:no-install
 
-      - name: PR Metrics
+      - if: env.SAME_REPOSITORY_PR == 'true'
+        name: PR Metrics
         # Run the candidate package built in this checkout.
         run: node dist/index.mjs
         env:
@@ -58,49 +69,63 @@ jobs:
             !package-lock.json
 
   update-code:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     name: Update Code
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    env:
+      GENERATE_CHANGES: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     outputs:
       changes-present: ${{ steps.git-test-for-changes.outputs.CHANGES_PRESENT }}
     steps:
-      - name: Checkout
+      - if: env.GENERATE_CHANGES != 'true'
+        name: Report No Work for Fork
+        run: Write-Output -InputObject 'Update Code does not generate patches for fork pull requests.'
+
+      - if: env.GENERATE_CHANGES == 'true'
+        name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
 
-      - if: github.event_name == 'pull_request'
+      - if: env.GENERATE_CHANGES == 'true' && github.event_name == 'pull_request'
         name: Git – Fetch Pull Request Merge Ref
         run: git fetch --no-tags origin "+$env:GITHUB_REF`:$env:GITHUB_REF"
 
-      - name: Install Node.js
+      - if: env.GENERATE_CHANGES == 'true'
+        name: Install Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.18.1
 
-      - name: npm – Install Dependencies
+      - if: env.GENERATE_CHANGES == 'true'
+        name: npm – Install Dependencies
         run: npm ci
 
-      - name: License – Truncate
+      - if: env.GENERATE_CHANGES == 'true'
+        name: License – Truncate
         run: .github/workflow-scripts/Update-Licenses.ps1
 
-      - name: License – Generate Third-Party Licenses
+      - if: env.GENERATE_CHANGES == 'true'
+        name: License – Generate Third-Party Licenses
         run: npx generate-license-file --input package.json --output third-party-licenses.txt --overwrite --eol lf --ci --no-spinner
 
-      - name: License – Update LICENSE.txt
+      - if: env.GENERATE_CHANGES == 'true'
+        name: License – Update LICENSE.txt
         run: .github/workflow-scripts/Update-ThirdPartyNotices.ps1
 
-      - name: npm – Lint
+      - if: env.GENERATE_CHANGES == 'true'
+        name: npm – Lint
         run: npm run lint
 
-      - name: npm – Build Package
+      - if: env.GENERATE_CHANGES == 'true'
+        name: npm – Build Package
         run: npm run build:package:no-install
 
-      - name: Super-Linter
+      - if: env.GENERATE_CHANGES == 'true'
+        name: Super-Linter
         uses: super-linter/super-linter@2da136927bd4a73596db63044b504547c62cb854 # v9.0.0
         env:
           ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT: false
@@ -125,11 +150,12 @@ jobs:
           VALIDATE_PYTHON_BLACK: false
           VALIDATE_TYPESCRIPT_ES: false
 
-      - name: Git – Create Changes Patch
+      - if: env.GENERATE_CHANGES == 'true'
+        name: Git – Create Changes Patch
         id: git-test-for-changes
         run: .github/workflow-scripts/New-GeneratedChangesPatch.ps1
 
-      - if: github.event_name == 'pull_request'
+      - if: env.GENERATE_CHANGES == 'true' && github.event_name == 'pull_request'
         name: Git – Upload Changes Patch
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
