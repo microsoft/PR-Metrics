@@ -109,9 +109,9 @@ manipulation.
   hashes, preventing unexpected updates. Public GitHub Actions builds and Azure
   Pipelines pull request validation use public npm without feed credentials.
   Production Azure Pipelines builds and releases use the authenticated Office
-  Azure Artifacts feed. Registry tarball URLs are omitted
-  from `package-lock.json`; the pinned version and integrity hash for each
-  package are the integrity controls that npm verifies on every install (see
+  Azure Artifacts feed. Registry tarball URLs are omitted from
+  `package-lock.json`; the pinned version and integrity hash for each package
+  are the integrity controls that npm verifies on every install (see
   [Dependency Management][dependencymanagement]).
 - [CodeQL][codeql] analyzes the codebase for security vulnerabilities on every
   pull request.
