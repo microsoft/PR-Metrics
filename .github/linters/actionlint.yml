@@ -1,0 +1,9 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
+---
+paths:
+  .github/workflows/build.yml:
+    ignore:
+      # GitHub supports this permission, but actionlint does not.
+      - '^unknown permission scope "code-quality"\.'

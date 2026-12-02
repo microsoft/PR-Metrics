@@ -173,6 +173,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Agentic Workflow – Verify
@@ -210,6 +211,71 @@ jobs:
         with:
           name: PRMetrics
           path: ${{ github.workspace }}/ms-omex.PRMetrics.vsix
+
+      - if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+        name: Code Coverage – Prepare Report
+        id: coverage
+        run: .github/workflow-scripts/Prepare-CodeCoverage.ps1
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+      - if: steps.coverage.outputs.ready == 'true'
+        name: Code Coverage – Save Report
+        id: coverage-artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cobertura-coverage-${{ github.run_attempt }}
+          path: debug/task/coverage/cobertura-coverage.xml
+          if-no-files-found: error
+          retention-days: 1
+
+    outputs:
+      coverage-artifact-id: ${{ steps.coverage-artifact.outputs.artifact-id }}
+
+  publish-coverage:
+    if: needs.build.outputs.coverage-artifact-id != '' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    name: Publish Code Coverage to GitHub
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      code-quality: write
+    steps:
+      - name: Code Coverage – Download Report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.coverage-artifact-id }}
+
+      - name: Code Coverage – Upload Report
+        uses: actions/upload-code-coverage@2b21a77928be8d5168c2b9581a67f2adbebacc52 # v1.4.4
+        with:
+          file: cobertura-coverage.xml
+          language: TypeScript
+          label: code-coverage/c8
+
+  upload-coverage:
+    if: ${{ always() }}
+    name: Upload Code Coverage
+    needs:
+      - build
+      - publish-coverage
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - if: needs.build.result != 'success'
+        name: Report Build Failure
+        run: throw 'Build did not succeed. Coverage could not be uploaded.'
+
+      - if: needs.publish-coverage.result == 'success'
+        name: Report Successful Upload
+        run: Write-Output -InputObject 'GitHub accepted the coverage report.'
+
+      - if: needs.publish-coverage.result == 'skipped' && needs.build.outputs.coverage-artifact-id == ''
+        name: Report No Work
+        run: Write-Output -InputObject 'No coverage upload applies to this run.'
+
+      - if: needs.publish-coverage.result != 'success' && (needs.publish-coverage.result != 'skipped' || needs.build.outputs.coverage-artifact-id != '')
+        name: Report Publish Failure
+        run: throw 'The coverage publish job did not succeed.'
 
   validate:
     name: Validate
