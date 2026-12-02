@@ -59,12 +59,12 @@ All automated checks must pass before a pull request can be merged.
 
 ### Publishing Coverage to GitHub
 
-Enable GitHub Code Quality in the repository settings before setting the Actions
-repository variable `CODE_COVERAGE_UPLOAD_ENABLED` to `true`. The
-`Upload Code Coverage` check reports success without publishing after a
-successful build if uploads are disabled or the pull request comes from a fork.
-When an upload runs, a publish failure fails the check. The build still
-generates the existing c8 reports and enforces the same coverage thresholds.
+GitHub Code Quality must be enabled in the repository settings. The workflow
+publishes coverage on pushes to `main` and on pull requests from this repository
+when the tested source matches the pull request head. After a successful fork
+build, `Upload Code Coverage` runs and passes without publishing or requesting
+write permissions. A publish failure fails the check. The build still generates
+the existing c8 reports and enforces the same coverage thresholds.
 
 ### Maintaining Pull Request Automation
 

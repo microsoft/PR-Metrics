@@ -212,9 +212,7 @@ jobs:
           name: PRMetrics
           path: ${{ github.workspace }}/ms-omex.PRMetrics.vsix
 
-      - if: >-
-          vars.CODE_COVERAGE_UPLOAD_ENABLED == 'true' &&
-          (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+      - if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
         name: Code Coverage – Prepare Report
         id: coverage
         run: .github/workflow-scripts/Prepare-CodeCoverage.ps1
@@ -236,7 +234,6 @@ jobs:
 
   publish-coverage:
     if: >-
-      vars.CODE_COVERAGE_UPLOAD_ENABLED == 'true' &&
       needs.build.outputs.coverage-artifact-id != '' &&
       (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
     name: Publish Code Coverage to GitHub
@@ -274,13 +271,13 @@ jobs:
         name: Report Successful Upload
         run: Write-Output -InputObject 'GitHub accepted the coverage report.'
 
-      - if: needs.publish-coverage.result == 'skipped' && (vars.CODE_COVERAGE_UPLOAD_ENABLED != 'true' || needs.build.outputs.coverage-artifact-id == '')
+      - if: needs.publish-coverage.result == 'skipped' && needs.build.outputs.coverage-artifact-id == ''
         name: Report No Work
         run: Write-Output -InputObject 'No coverage upload applies to this run.'
 
       - if: >-
           needs.publish-coverage.result != 'success' &&
-          (needs.publish-coverage.result != 'skipped' || (vars.CODE_COVERAGE_UPLOAD_ENABLED == 'true' && needs.build.outputs.coverage-artifact-id != ''))
+          (needs.publish-coverage.result != 'skipped' || needs.build.outputs.coverage-artifact-id != '')
         name: Report Publish Failure
         run: throw 'The coverage publish job did not succeed.'
 
