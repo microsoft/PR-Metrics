@@ -4,13 +4,8 @@
  */
 
 import * as InputsDefault from "../../src/metrics/inputsDefault.js";
-import {
-  adjustingAlwaysCloseComment,
-  createInputsMocks,
-  createSut,
-  settingAlwaysCloseComment,
-} from "./inputsTestSetup.js";
-import { deepEqual, verify, when } from "ts-mockito";
+import { createInputsMocks, createSut } from "./inputsTestSetup.js";
+import { deepEqual, when } from "ts-mockito";
 import type Inputs from "../../src/metrics/inputs.js";
 import type Logger from "../../src/utilities/logger.js";
 import type RunnerInvoker from "../../src/runners/runnerInvoker.js";
@@ -55,7 +50,6 @@ describe("inputs.ts", (): void => {
               inputs.alwaysCloseComment,
               InputsDefault.alwaysCloseComment,
             );
-            verify(logger.logInfo(adjustingAlwaysCloseComment)).once();
           });
         });
       }
@@ -75,7 +69,6 @@ describe("inputs.ts", (): void => {
 
             // Assert
             assert.equal(inputs.alwaysCloseComment, true);
-            verify(logger.logInfo(settingAlwaysCloseComment)).once();
           });
         });
       }

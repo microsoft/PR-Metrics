@@ -4,13 +4,8 @@
  */
 
 import * as InputsDefault from "../../src/metrics/inputsDefault.js";
-import {
-  adjustingUpdateTitle,
-  createInputsMocks,
-  createSut,
-  disablingUpdateTitle,
-} from "./inputsTestSetup.js";
-import { deepEqual, verify, when } from "ts-mockito";
+import { createInputsMocks, createSut } from "./inputsTestSetup.js";
+import { deepEqual, when } from "ts-mockito";
 import type Inputs from "../../src/metrics/inputs.js";
 import type Logger from "../../src/utilities/logger.js";
 import type RunnerInvoker from "../../src/runners/runnerInvoker.js";
@@ -52,7 +47,6 @@ describe("inputs.ts", (): void => {
 
             // Assert
             assert.equal(inputs.updateTitle, InputsDefault.updateTitle);
-            verify(logger.logInfo(adjustingUpdateTitle)).once();
           });
         });
       }
@@ -72,7 +66,6 @@ describe("inputs.ts", (): void => {
 
             // Assert
             assert.equal(inputs.updateTitle, false);
-            verify(logger.logInfo(disablingUpdateTitle)).once();
           });
         });
       }

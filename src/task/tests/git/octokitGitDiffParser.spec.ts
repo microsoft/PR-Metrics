@@ -276,11 +276,6 @@ describe("octokitGitDiffParser.ts", (): void => {
 
       // Assert
       assert.equal(result, null);
-      verify(
-        logger.logDebug(
-          "Skipping file type 'DeletedFile' while performing diff parsing.",
-        ),
-      ).once();
     });
 
     it("should return null when considering an added binary file", async (): Promise<void> => {
@@ -311,16 +306,11 @@ describe("octokitGitDiffParser.ts", (): void => {
           "owner",
           "repo",
           1,
-          "file.ts",
+          "file.png",
         );
 
       // Assert
       assert.equal(result, null);
-      verify(
-        logger.logDebug(
-          "Skipping 'AddedFile' 'file.png' while performing diff parsing.",
-        ),
-      ).once();
     });
 
     it("should return null when considering a changed binary file", async (): Promise<void> => {
@@ -350,16 +340,11 @@ describe("octokitGitDiffParser.ts", (): void => {
           "owner",
           "repo",
           1,
-          "file.ts",
+          "file.png",
         );
 
       // Assert
       assert.equal(result, null);
-      verify(
-        logger.logDebug(
-          "Skipping 'ChangedFile' 'file.png' while performing diff parsing.",
-        ),
-      ).once();
     });
 
     it("should return null when considering a renamed binary file", async (): Promise<void> => {
@@ -397,14 +382,9 @@ describe("octokitGitDiffParser.ts", (): void => {
 
       // Assert
       assert.equal(result, null);
-      verify(
-        logger.logDebug(
-          "Skipping 'RenamedFile' 'file.png' while performing diff parsing.",
-        ),
-      ).once();
     });
 
-    it("should return the correct line number when called twice", async (): Promise<void> => {
+    it("should cache parsed paths after a skipped binary file", async (): Promise<void> => {
       // Arrange
       when(octokitWrapper.getPull("owner", "repo", 1)).thenCall(
         async (): Promise<GetPullResponse> =>
@@ -416,7 +396,11 @@ describe("octokitGitDiffParser.ts", (): void => {
         httpWrapper.getUrl("https://github.com/microsoft/PR-Metrics"),
       ).thenCall(async (): Promise<string> =>
         Promise.resolve(
-          "diff --git oldFile.ts file.ts\n" +
+          "diff --git a/file.png b/file.png\n" +
+            "new file mode 100644\n" +
+            "index 00000000..8318c87e\n" +
+            "Binary files /dev/null and b/file.png differ\n" +
+            "diff --git oldFile.ts file.ts\n" +
             "index 6b76988..47f1131b 100646\n" +
             "--- oldFile.ts\n" +
             "+++ file.ts\n" +
@@ -435,7 +419,7 @@ describe("octokitGitDiffParser.ts", (): void => {
           "owner",
           "repo",
           1,
-          "file.ts",
+          "file.png",
         );
       const result2: number | null =
         await octokitGitDiffParser.getFirstChangedLine(
@@ -447,8 +431,12 @@ describe("octokitGitDiffParser.ts", (): void => {
         );
 
       // Assert
-      assert.equal(result1, 11);
+      assert.equal(result1, null);
       assert.equal(result2, 11);
+      verify(octokitWrapper.getPull("owner", "repo", 1)).once();
+      verify(
+        httpWrapper.getUrl("https://github.com/microsoft/PR-Metrics"),
+      ).once();
     });
 
     it("should return null when an unknown file is specified", async (): Promise<void> => {

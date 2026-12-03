@@ -85,6 +85,7 @@ describe("pullRequestMetrics.ts", (): void => {
           localize("pullRequestMetrics.succeeded"),
         ),
       ).once();
+      verify(logger.replay()).never();
     });
 
     it("should fail and log when label synchronization rejects", async (): Promise<void> => {
@@ -144,6 +145,8 @@ describe("pullRequestMetrics.ts", (): void => {
 
       // Assert
       verify(runnerInvoker.locInitialize("Folder")).once();
+      verify(logger.replay()).once();
+      verify(logger.logErrorObject(any<Error>())).never();
       verify(runnerInvoker.setStatusFailed("String error")).once();
     });
   });
