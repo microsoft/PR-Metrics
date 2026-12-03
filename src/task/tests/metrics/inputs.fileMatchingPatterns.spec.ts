@@ -153,9 +153,11 @@ describe("inputs.ts", (): void => {
         );
         const maxPatternCountString: string = maxPatternCount.toLocaleString();
         const warnings: string[] = [];
-        when(logger.logWarning(anyString())).thenCall((message: string): void => {
-          warnings.push(message);
-        });
+        when(logger.logWarning(anyString())).thenCall(
+          (message: string): void => {
+            warnings.push(message);
+          },
+        );
         when(
           runnerInvoker.getInput(deepEqual(["File", "Matching", "Patterns"])),
         ).thenReturn(patterns.join("\n"));
@@ -174,10 +176,7 @@ describe("inputs.ts", (): void => {
           warnings[0] ?? "",
           new RegExp(excessCount.toLocaleString(), "u"),
         );
-        assert.match(
-          warnings[0] ?? "",
-          new RegExp(maxPatternCountString, "u"),
-        );
+        assert.match(warnings[0] ?? "", new RegExp(maxPatternCountString, "u"));
       });
 
       it("should keep patterns at the maximum count", (): void => {
@@ -187,9 +186,11 @@ describe("inputs.ts", (): void => {
           (_value: string, index: number) => `pattern${String(index)}`,
         );
         const warnings: string[] = [];
-        when(logger.logWarning(anyString())).thenCall((message: string): void => {
-          warnings.push(message);
-        });
+        when(logger.logWarning(anyString())).thenCall(
+          (message: string): void => {
+            warnings.push(message);
+          },
+        );
         when(
           runnerInvoker.getInput(deepEqual(["File", "Matching", "Patterns"])),
         ).thenReturn(patterns.join("\n"));

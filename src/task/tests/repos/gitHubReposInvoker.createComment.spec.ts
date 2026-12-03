@@ -356,10 +356,7 @@ describe("gitHubReposInvoker.ts", (): void => {
 
     {
       const testCases: Error[] = [
-        createRequestError(
-          httpStatusCodes.badRequest,
-          "file.ts is too big",
-        ),
+        createRequestError(httpStatusCodes.badRequest, "file.ts is too big"),
         createRequestError(
           httpStatusCodes.unprocessableEntity,
           "Unrelated validation error",
@@ -403,8 +400,10 @@ describe("gitHubReposInvoker.ts", (): void => {
             gitHubReposInvoker.createComment("Content", "file.ts");
 
           // Assert
-          const actualError: Error =
-            await AssertExtensions.toThrowAsync(func, error.message);
+          const actualError: Error = await AssertExtensions.toThrowAsync(
+            func,
+            error.message,
+          );
           assert.equal(actualError, error);
           verify(octokitWrapper.initialize(any())).once();
           verify(

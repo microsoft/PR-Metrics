@@ -463,7 +463,10 @@ describe("gitInvoker.ts", (): void => {
 
       // Assert
       assert.equal(result, false);
-      assertWarning(warningMessages, ["BUILD_REPOSITORY_PROVIDER", "undefined"]);
+      assertWarning(warningMessages, [
+        "BUILD_REPOSITORY_PROVIDER",
+        "undefined",
+      ]);
     });
 
     it("should return false when the Azure Pipelines runner is being used and SYSTEM_PULLREQUEST_PULLREQUESTID is undefined", (): void => {

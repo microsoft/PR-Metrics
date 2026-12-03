@@ -4,10 +4,7 @@
  */
 
 import * as InputsDefault from "../../src/metrics/inputsDefault.js";
-import {
-  createInputsMocks,
-  createSut,
-} from "./inputsTestSetup.js";
+import { createInputsMocks, createSut } from "./inputsTestSetup.js";
 import { deepEqual, when } from "ts-mockito";
 import type Inputs from "../../src/metrics/inputs.js";
 import type Logger from "../../src/utilities/logger.js";
