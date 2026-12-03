@@ -61,8 +61,7 @@ All automated checks must pass before a pull request can be merged.
 
 After the tests pass, `Build` adds c8 coverage totals to the Actions run summary
 and attaches the Cobertura XML report as an artifact. Both are available for
-fork PRs and describe the code tested in that run. `Build` enforces the existing
-coverage thresholds. GitHub Code Quality is not required.
+fork PRs and describe the code tested in that run.
 
 ### Maintaining Pull Request Automation
 
