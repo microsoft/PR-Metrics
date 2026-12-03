@@ -4,17 +4,29 @@
  */
 
 import * as AssertExtensions from "../testUtilities/assertExtensions.js";
-import { deepEqual, instance, mock, verify, when } from "ts-mockito";
+import { deepEqual, instance, mock, when } from "ts-mockito";
 import type { ExecOutput } from "@actions/exec";
 import GitInvoker from "../../src/git/gitInvoker.js";
 import Logger from "../../src/utilities/logger.js";
 import RunnerInvoker from "../../src/runners/runnerInvoker.js";
+import { anyString } from "../testUtilities/mockito.js";
 import assert from "node:assert/strict";
 import { stubEnv } from "../testUtilities/stubEnv.js";
+
+const assertWarning = (
+  messages: readonly string[],
+  fragments: readonly string[],
+): void => {
+  assert.equal(messages.length, 1);
+  for (const fragment of fragments) {
+    assert.ok((messages[0] ?? "").includes(fragment));
+  }
+};
 
 describe("gitInvoker.ts", (): void => {
   let logger: Logger;
   let runnerInvoker: RunnerInvoker;
+  let warningMessages: string[];
 
   beforeEach((): void => {
     stubEnv(["BUILD_REPOSITORY_PROVIDER", "TfsGit"]);
@@ -22,6 +34,10 @@ describe("gitInvoker.ts", (): void => {
     stubEnv(["SYSTEM_PULLREQUEST_PULLREQUESTID", "12345"]);
 
     logger = mock(Logger);
+    warningMessages = [];
+    when(logger.logWarning(anyString())).thenCall((message: string): void => {
+      warningMessages.push(message);
+    });
 
     runnerInvoker = mock(RunnerInvoker);
     when(
@@ -113,7 +129,6 @@ describe("gitInvoker.ts", (): void => {
           "'Pull Request ID', accessed within 'GitInvoker.pullRequestId', is invalid, null, or undefined 'NaN'.",
         ),
       );
-      verify(logger.logWarning("'GITHUB_REF' is undefined.")).once();
     });
 
     it("should throw an error when the GitHub runner is being used and GITHUB_REF is in the incorrect format", (): void => {
@@ -135,17 +150,15 @@ describe("gitInvoker.ts", (): void => {
           "'Pull Request ID', accessed within 'GitInvoker.pullRequestId', is invalid, null, or undefined 'NaN'.",
         ),
       );
-      verify(
-        logger.logWarning(
-          "'GITHUB_REF' is in an incorrect format 'refs/pull'.",
-        ),
-      ).once();
     });
 
     it("should return the correct output when the Azure Pipelines runner is being used", (): void => {
       // Arrange
-      stubEnv(["GITHUB_ACTION", "PR-Metrics"]);
-      stubEnv(["GITHUB_REF", "refs/pull/12345/merge"]);
+      stubEnv(
+        ["GITHUB_ACTION", undefined],
+        ["GITHUB_REF", undefined],
+        ["SYSTEM_PULLREQUEST_PULLREQUESTID", "67890"],
+      );
       const gitInvoker: GitInvoker = new GitInvoker(
         instance(logger),
         instance(runnerInvoker),
@@ -155,7 +168,7 @@ describe("gitInvoker.ts", (): void => {
       const result: number = gitInvoker.pullRequestId;
 
       // Assert
-      assert.equal(result, 12345);
+      assert.equal(result, 67890);
     });
 
     it("should throw an error when the Azure Pipelines runner is being used and BUILD_REPOSITORY_PROVIDER is undefined", (): void => {
@@ -176,9 +189,6 @@ describe("gitInvoker.ts", (): void => {
           "'Pull Request ID', accessed within 'GitInvoker.pullRequestId', is invalid, null, or undefined 'NaN'.",
         ),
       );
-      verify(
-        logger.logWarning("'BUILD_REPOSITORY_PROVIDER' is undefined."),
-      ).once();
     });
 
     it("should throw an error when the Azure Pipelines runner is being used and SYSTEM_PULLREQUEST_PULLREQUESTID is undefined", (): void => {
@@ -199,9 +209,6 @@ describe("gitInvoker.ts", (): void => {
           "'Pull Request ID', accessed within 'GitInvoker.pullRequestId', is invalid, null, or undefined 'NaN'.",
         ),
       );
-      verify(
-        logger.logWarning("'SYSTEM_PULLREQUEST_PULLREQUESTID' is undefined."),
-      ).once();
     });
 
     it("should throw an error when the Azure Pipelines runner is being used and SYSTEM_PULLREQUEST_PULLREQUESTID is not numeric", (): void => {
@@ -222,11 +229,11 @@ describe("gitInvoker.ts", (): void => {
           "'Pull Request ID', accessed within 'GitInvoker.pullRequestId', is invalid, null, or undefined 'NaN'.",
         ),
       );
-      verify(
-        logger.logWarning(
-          "'SYSTEM_PULLREQUEST_PULLREQUESTID' is not numeric 'abc'.",
-        ),
-      ).once();
+      assertWarning(warningMessages, [
+        "SYSTEM_PULLREQUEST_PULLREQUESTID",
+        "not numeric",
+        "abc",
+      ]);
     });
 
     {
@@ -251,11 +258,6 @@ describe("gitInvoker.ts", (): void => {
               "'Pull Request ID', accessed within 'GitInvoker.pullRequestId', is invalid, null, or undefined 'NaN'.",
             ),
           );
-          verify(
-            logger.logWarning(
-              "'SYSTEM_PULLREQUEST_PULLREQUESTNUMBER' is undefined.",
-            ),
-          ).once();
         });
       });
     }
@@ -279,11 +281,11 @@ describe("gitInvoker.ts", (): void => {
           "'Pull Request ID', accessed within 'GitInvoker.pullRequestId', is invalid, null, or undefined 'NaN'.",
         ),
       );
-      verify(
-        logger.logWarning(
-          "Pull request ID 'PullRequestID' from 'GITHUB_REF' is not numeric.",
-        ),
-      ).once();
+      assertWarning(warningMessages, [
+        "GITHUB_REF",
+        "not numeric",
+        "PullRequestID",
+      ]);
     });
 
     {
@@ -309,11 +311,11 @@ describe("gitInvoker.ts", (): void => {
               "'Pull Request ID', accessed within 'GitInvoker.pullRequestId', is invalid, null, or undefined 'NaN'.",
             ),
           );
-          verify(
-            logger.logWarning(
-              "'SYSTEM_PULLREQUEST_PULLREQUESTNUMBER' is not numeric 'abc'.",
-            ),
-          ).once();
+          assertWarning(warningMessages, [
+            "SYSTEM_PULLREQUEST_PULLREQUESTNUMBER",
+            "not numeric",
+            "abc",
+          ]);
         });
       });
     }
@@ -409,7 +411,7 @@ describe("gitInvoker.ts", (): void => {
 
       // Assert
       assert.equal(result, false);
-      verify(logger.logWarning("'GITHUB_REF' is undefined.")).once();
+      assertWarning(warningMessages, ["GITHUB_REF", "undefined"]);
     });
 
     it("should return false when the GitHub runner is being used and GITHUB_REF is in the incorrect format", (): void => {
@@ -426,17 +428,16 @@ describe("gitInvoker.ts", (): void => {
 
       // Assert
       assert.equal(result, false);
-      verify(
-        logger.logWarning(
-          "'GITHUB_REF' is in an incorrect format 'refs/pull'.",
-        ),
-      ).once();
+      assertWarning(warningMessages, ["GITHUB_REF", "format", "refs/pull"]);
     });
 
     it("should return true when the Azure Pipelines runner is being used", (): void => {
       // Arrange
-      stubEnv(["GITHUB_ACTION", "PR-Metrics"]);
-      stubEnv(["GITHUB_REF", "refs/pull/12345/merge"]);
+      stubEnv(
+        ["GITHUB_ACTION", undefined],
+        ["GITHUB_REF", undefined],
+        ["SYSTEM_PULLREQUEST_PULLREQUESTID", "67890"],
+      );
       const gitInvoker: GitInvoker = new GitInvoker(
         instance(logger),
         instance(runnerInvoker),
@@ -449,7 +450,7 @@ describe("gitInvoker.ts", (): void => {
       assert.equal(result, true);
     });
 
-    it("should throw an error when the Azure Pipelines runner is being used and BUILD_REPOSITORY_PROVIDER is undefined", (): void => {
+    it("should return false when the Azure Pipelines runner is being used and BUILD_REPOSITORY_PROVIDER is undefined", (): void => {
       // Arrange
       stubEnv(["BUILD_REPOSITORY_PROVIDER", undefined]);
       const gitInvoker: GitInvoker = new GitInvoker(
@@ -462,12 +463,10 @@ describe("gitInvoker.ts", (): void => {
 
       // Assert
       assert.equal(result, false);
-      verify(
-        logger.logWarning("'BUILD_REPOSITORY_PROVIDER' is undefined."),
-      ).once();
+      assertWarning(warningMessages, ["BUILD_REPOSITORY_PROVIDER", "undefined"]);
     });
 
-    it("should throw an error when the Azure Pipelines runner is being used and SYSTEM_PULLREQUEST_PULLREQUESTID is undefined", (): void => {
+    it("should return false when the Azure Pipelines runner is being used and SYSTEM_PULLREQUEST_PULLREQUESTID is undefined", (): void => {
       // Arrange
       stubEnv(["SYSTEM_PULLREQUEST_PULLREQUESTID", undefined]);
       const gitInvoker: GitInvoker = new GitInvoker(
@@ -480,16 +479,17 @@ describe("gitInvoker.ts", (): void => {
 
       // Assert
       assert.equal(result, false);
-      verify(
-        logger.logWarning("'SYSTEM_PULLREQUEST_PULLREQUESTID' is undefined."),
-      ).once();
+      assertWarning(warningMessages, [
+        "SYSTEM_PULLREQUEST_PULLREQUESTID",
+        "undefined",
+      ]);
     });
 
     {
       const testCases: string[] = ["GitHub", "GitHubEnterprise"];
 
       testCases.forEach((buildRepositoryProvider: string): void => {
-        it(`should throw an error when the Azure Pipelines runner is being used and the PR is on '${buildRepositoryProvider}' and SYSTEM_PULLREQUEST_PULLREQUESTNUMBER is undefined`, (): void => {
+        it(`should return false when the Azure Pipelines runner is being used and the PR is on '${buildRepositoryProvider}' and SYSTEM_PULLREQUEST_PULLREQUESTNUMBER is undefined`, (): void => {
           // Arrange
           stubEnv(["BUILD_REPOSITORY_PROVIDER", buildRepositoryProvider]);
           const gitInvoker: GitInvoker = new GitInvoker(
@@ -502,16 +502,15 @@ describe("gitInvoker.ts", (): void => {
 
           // Assert
           assert.equal(result, false);
-          verify(
-            logger.logWarning(
-              "'SYSTEM_PULLREQUEST_PULLREQUESTNUMBER' is undefined.",
-            ),
-          ).once();
+          assertWarning(warningMessages, [
+            "SYSTEM_PULLREQUEST_PULLREQUESTNUMBER",
+            "undefined",
+          ]);
         });
       });
     }
 
-    it("should throw an error when the ID cannot be parsed as an integer", (): void => {
+    it("should return false when the ID cannot be parsed as an integer", (): void => {
       // Arrange
       stubEnv(["GITHUB_ACTION", "PR-Metrics"]);
       stubEnv(["GITHUB_REF", "refs/pull/PullRequestID/merge"]);

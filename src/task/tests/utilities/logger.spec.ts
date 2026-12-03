@@ -3,11 +3,13 @@
  * Licensed under the MIT License.
  */
 
-import { instance, mock, verify } from "ts-mockito";
+import { instance, mock, verify, when } from "ts-mockito";
 import ConsoleWrapper from "../../src/wrappers/consoleWrapper.js";
 import HttpError from "../testUtilities/httpError.js";
 import Logger from "../../src/utilities/logger.js";
 import RunnerInvoker from "../../src/runners/runnerInvoker.js";
+import { anyString } from "../testUtilities/mockito.js";
+import assert from "node:assert/strict";
 import { httpStatusCodes } from "../../src/utilities/httpStatusCodes.js";
 
 describe("logger.ts", (): void => {
@@ -137,6 +139,28 @@ describe("logger.ts", (): void => {
       // Assert
       verify(runnerInvoker.logWarning("Message")).once();
     });
+
+    it("should filter control strings and newlines when logging and replaying", (): void => {
+      // Arrange
+      const consoleMessages: string[] = [];
+      when(consoleWrapper.log(anyString())).thenCall(
+        (message: string): void => {
+          consoleMessages.push(message);
+        },
+      );
+      const logger: Logger = new Logger(
+        instance(consoleWrapper),
+        instance(runnerInvoker),
+      );
+
+      // Act
+      logger.logWarning("one\r##vso[test]two\nthree");
+      logger.replay();
+
+      // Assert
+      verify(runnerInvoker.logWarning("one test]two three")).once();
+      assert.deepEqual(consoleMessages, ["🔁 warning – one test]two three"]);
+    });
   });
 
   describe("logError()", (): void => {
@@ -249,6 +273,12 @@ describe("logger.ts", (): void => {
 
     it("should redact nested sensitive properties of the error object", (): void => {
       // Arrange
+      const consoleMessages: string[] = [];
+      when(consoleWrapper.log(anyString())).thenCall(
+        (message: string): void => {
+          consoleMessages.push(message);
+        },
+      );
       const logger: Logger = new Logger(
         instance(consoleWrapper),
         instance(runnerInvoker),
@@ -263,6 +293,7 @@ describe("logger.ts", (): void => {
 
       // Act
       logger.logErrorObject(error);
+      logger.replay();
 
       // Assert
       verify(consoleWrapper.log('Error – name: "Error"')).once();
@@ -272,6 +303,12 @@ describe("logger.ts", (): void => {
           'Error – request: {"headers":{"authorization":"[REDACTED]"},"method":"GET","url":"https://api.github.com"}',
         ),
       ).once();
+      assert.ok(consoleMessages.some((message: string): boolean => message.includes("[REDACTED]")));
+      assert.ok(
+        consoleMessages.every(
+          (message: string): boolean => !message.includes("secret-token"),
+        ),
+      );
     });
 
     it("should handle non-serializable properties of the error object", (): void => {
@@ -327,6 +364,12 @@ describe("logger.ts", (): void => {
       testCases.forEach((value: string): void => {
         it(`should replay all filtered messages '${value}'`, (): void => {
           // Arrange
+          const consoleMessages: string[] = [];
+          when(consoleWrapper.log(anyString())).thenCall(
+            (message: string): void => {
+              consoleMessages.push(message);
+            },
+          );
           const logger: Logger = new Logger(
             instance(consoleWrapper),
             instance(runnerInvoker),
@@ -339,6 +382,7 @@ describe("logger.ts", (): void => {
           logger.logInfo(`${value}Info Message 2`);
           logger.logWarning(`${value}Warning Message 2`);
           logger.logError(`${value}Error Message 2`);
+          consoleMessages.length = 0;
 
           // Act
           logger.replay();
@@ -352,32 +396,28 @@ describe("logger.ts", (): void => {
           verify(consoleWrapper.log("test]Info Message 2")).once();
           verify(runnerInvoker.logWarning("test]Warning Message 2")).once();
           verify(runnerInvoker.logError("test]Error Message 2")).once();
-          verify(
-            consoleWrapper.log("🔁 debug   – test]Debug Message 1"),
-          ).once();
-          verify(consoleWrapper.log("🔁 info    – test]Info Message 1")).once();
-          verify(
-            consoleWrapper.log("🔁 warning – test]Warning Message 1"),
-          ).once();
-          verify(
-            consoleWrapper.log("🔁 error   – test]Error Message 1"),
-          ).once();
-          verify(
-            consoleWrapper.log("🔁 debug   – test]Debug Message 2"),
-          ).once();
-          verify(consoleWrapper.log("🔁 info    – test]Info Message 2")).once();
-          verify(
-            consoleWrapper.log("🔁 warning – test]Warning Message 2"),
-          ).once();
-          verify(
-            consoleWrapper.log("🔁 error   – test]Error Message 2"),
-          ).once();
+          assert.deepEqual(consoleMessages, [
+            "🔁 debug   – test]Debug Message 1",
+            "🔁 info    – test]Info Message 1",
+            "🔁 warning – test]Warning Message 1",
+            "🔁 error   – test]Error Message 1",
+            "🔁 debug   – test]Debug Message 2",
+            "🔁 info    – test]Info Message 2",
+            "🔁 warning – test]Warning Message 2",
+            "🔁 error   – test]Error Message 2",
+          ]);
         });
       });
     }
 
     it("should replay all messages", (): void => {
       // Arrange
+      const consoleMessages: string[] = [];
+      when(consoleWrapper.log(anyString())).thenCall(
+        (message: string): void => {
+          consoleMessages.push(message);
+        },
+      );
       const logger: Logger = new Logger(
         instance(consoleWrapper),
         instance(runnerInvoker),
@@ -390,6 +430,7 @@ describe("logger.ts", (): void => {
       logger.logInfo("Info Message 2");
       logger.logWarning("Warning Message 2");
       logger.logError("Error Message 2");
+      consoleMessages.length = 0;
 
       // Act
       logger.replay();
@@ -403,14 +444,16 @@ describe("logger.ts", (): void => {
       verify(consoleWrapper.log("Info Message 2")).once();
       verify(runnerInvoker.logWarning("Warning Message 2")).once();
       verify(runnerInvoker.logError("Error Message 2")).once();
-      verify(consoleWrapper.log("🔁 debug   – Debug Message 1")).once();
-      verify(consoleWrapper.log("🔁 info    – Info Message 1")).once();
-      verify(consoleWrapper.log("🔁 warning – Warning Message 1")).once();
-      verify(consoleWrapper.log("🔁 error   – Error Message 1")).once();
-      verify(consoleWrapper.log("🔁 debug   – Debug Message 2")).once();
-      verify(consoleWrapper.log("🔁 info    – Info Message 2")).once();
-      verify(consoleWrapper.log("🔁 warning – Warning Message 2")).once();
-      verify(consoleWrapper.log("🔁 error   – Error Message 2")).once();
+      assert.deepEqual(consoleMessages, [
+        "🔁 debug   – Debug Message 1",
+        "🔁 info    – Info Message 1",
+        "🔁 warning – Warning Message 1",
+        "🔁 error   – Error Message 1",
+        "🔁 debug   – Debug Message 2",
+        "🔁 info    – Info Message 2",
+        "🔁 warning – Warning Message 2",
+        "🔁 error   – Error Message 2",
+      ]);
     });
   });
 });

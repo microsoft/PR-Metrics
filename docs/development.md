@@ -100,6 +100,11 @@ which were only discovered through experience and the unit tests ensure that
 these edge case fixes do not regress. Moreover, validating this extension on the
 server is significantly more time consuming than validating locally.
 
+Assert public results and external effects first. Assert log content at its
+output boundary when routing, redaction, formatting, or an actionable warning is
+the requirement. For example, assert the parsed input value for a valid input,
+but retain a warning check when invalid input is truncated and data is lost.
+
 You can use `npm run deploy` for server-based testing.
 
 Test validation and static analysis will be automatically performed whenever a

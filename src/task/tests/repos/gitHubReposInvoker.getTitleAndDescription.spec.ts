@@ -395,11 +395,6 @@ describe("gitHubReposInvoker.ts", (): void => {
         (options: OctokitOptions): void => {
           assert.equal(options.auth, "PAT");
           assert.equal(options.userAgent, expectedUserAgent);
-          assert.notEqual(options.log, null);
-          assert.notEqual(options.log?.debug, null);
-          assert.notEqual(options.log?.info, null);
-          assert.notEqual(options.log?.warn, null);
-          assert.notEqual(options.log?.error, null);
         },
       );
       const gitHubReposInvoker: GitHubReposInvoker = createSut(
@@ -430,11 +425,6 @@ describe("gitHubReposInvoker.ts", (): void => {
         (options: OctokitOptions): void => {
           assert.equal(options.auth, "PAT");
           assert.equal(options.userAgent, expectedUserAgent);
-          assert.notEqual(options.log, null);
-          assert.notEqual(options.log?.debug, null);
-          assert.notEqual(options.log?.info, null);
-          assert.notEqual(options.log?.warn, null);
-          assert.notEqual(options.log?.error, null);
         },
       );
       const gitHubReposInvoker: GitHubReposInvoker = createSut(
@@ -465,11 +455,6 @@ describe("gitHubReposInvoker.ts", (): void => {
         (options: OctokitOptions): void => {
           assert.equal(options.auth, "PAT");
           assert.equal(options.userAgent, expectedUserAgent);
-          assert.notEqual(options.log, null);
-          assert.notEqual(options.log?.debug, null);
-          assert.notEqual(options.log?.info, null);
-          assert.notEqual(options.log?.warn, null);
-          assert.notEqual(options.log?.error, null);
         },
       );
       const gitHubReposInvoker: GitHubReposInvoker = createSut(
@@ -504,11 +489,6 @@ describe("gitHubReposInvoker.ts", (): void => {
             options.baseUrl,
             "https://organization.githubenterprise.com/api/v3",
           );
-          assert.notEqual(options.log, null);
-          assert.notEqual(options.log?.debug, null);
-          assert.notEqual(options.log?.info, null);
-          assert.notEqual(options.log?.warn, null);
-          assert.notEqual(options.log?.error, null);
         },
       );
       const gitHubReposInvoker: GitHubReposInvoker = createSut(
@@ -535,11 +515,6 @@ describe("gitHubReposInvoker.ts", (): void => {
         (options: OctokitOptions): void => {
           assert.equal(options.auth, "PAT");
           assert.equal(options.userAgent, expectedUserAgent);
-          assert.notEqual(options.log, null);
-          assert.notEqual(options.log?.debug, null);
-          assert.notEqual(options.log?.info, null);
-          assert.notEqual(options.log?.warn, null);
-          assert.notEqual(options.log?.error, null);
         },
       );
       const gitHubReposInvoker: GitHubReposInvoker = createSut(
@@ -570,11 +545,6 @@ describe("gitHubReposInvoker.ts", (): void => {
         (options: OctokitOptions): void => {
           assert.equal(options.auth, "PAT");
           assert.equal(options.userAgent, expectedUserAgent);
-          assert.notEqual(options.log, null);
-          assert.notEqual(options.log?.debug, null);
-          assert.notEqual(options.log?.info, null);
-          assert.notEqual(options.log?.warn, null);
-          assert.notEqual(options.log?.error, null);
         },
       );
       when(
@@ -612,11 +582,6 @@ describe("gitHubReposInvoker.ts", (): void => {
             (options: OctokitOptions): void => {
               assert.equal(options.auth, "PAT");
               assert.equal(options.userAgent, expectedUserAgent);
-              assert.notEqual(options.log, null);
-              assert.notEqual(options.log?.debug, null);
-              assert.notEqual(options.log?.info, null);
-              assert.notEqual(options.log?.warn, null);
-              assert.notEqual(options.log?.error, null);
             },
           );
           const error: RequestError = createRequestError(status, "Test");
@@ -653,11 +618,6 @@ describe("gitHubReposInvoker.ts", (): void => {
         (options: OctokitOptions): void => {
           assert.equal(options.auth, "PAT");
           assert.equal(options.userAgent, expectedUserAgent);
-          assert.notEqual(options.log, null);
-          assert.notEqual(options.log?.debug, null);
-          assert.notEqual(options.log?.info, null);
-          assert.notEqual(options.log?.warn, null);
-          assert.notEqual(options.log?.error, null);
         },
       );
       when(
@@ -696,10 +656,11 @@ describe("gitHubReposInvoker.ts", (): void => {
       await gitHubReposInvoker.getTitleAndDescription();
 
       // Act
-      logObject?.debug("Debug Message");
-      logObject?.info("Info Message");
-      logObject?.warn("Warning Message");
-      logObject?.error("Error Message");
+      assert.ok(logObject);
+      logObject.debug("Debug Message");
+      logObject.info("Info Message");
+      logObject.warn("Warning Message");
+      logObject.error("Error Message");
 
       // Assert
       verify(logger.logDebug("Octokit – Debug Message")).once();
