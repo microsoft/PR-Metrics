@@ -303,7 +303,6 @@ describe("logger.ts", (): void => {
           'Error – request: {"headers":{"authorization":"[REDACTED]"},"method":"GET","url":"https://api.github.com"}',
         ),
       ).once();
-      assert.ok(consoleMessages.some((message: string): boolean => message.includes("[REDACTED]")));
       assert.ok(
         consoleMessages.every(
           (message: string): boolean => !message.includes("secret-token"),

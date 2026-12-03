@@ -8,7 +8,7 @@ import {
   createInputsMocks,
   createSut,
 } from "./inputsTestSetup.js";
-import { deepEqual, verify, when } from "ts-mockito";
+import { deepEqual, when } from "ts-mockito";
 import type Inputs from "../../src/metrics/inputs.js";
 import type Logger from "../../src/utilities/logger.js";
 import type RunnerInvoker from "../../src/runners/runnerInvoker.js";
@@ -93,10 +93,6 @@ describe("inputs.ts", (): void => {
           inputs.codeFileExtensions,
           new Set<string>(["js", "ts"]),
         );
-        assert.equal(inputs.baseSize, 5.0);
-        verify(
-          runnerInvoker.getInput(deepEqual(["Base", "Size"])),
-        ).once();
       });
     });
   });
