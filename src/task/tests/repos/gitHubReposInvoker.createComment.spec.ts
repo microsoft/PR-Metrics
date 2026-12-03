@@ -347,8 +347,10 @@ describe("gitHubReposInvoker.ts", (): void => {
             ),
           ).once();
           assert.equal(informationMessages.length, 1);
-          assert.match(informationMessages[0] ?? "", /422/u);
-          assert.match(informationMessages[0] ?? "", /diff/iu);
+          assert.equal(
+            informationMessages[0],
+            "GitHub createReviewComment() threw a 422 error related to a large diff. Ignoring as this is expected.",
+          );
           verify(logger.logErrorObject(error)).once();
         });
       });

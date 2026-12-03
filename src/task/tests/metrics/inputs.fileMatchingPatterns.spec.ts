@@ -171,12 +171,10 @@ describe("inputs.ts", (): void => {
           patterns.slice(0, maxPatternCount),
         );
         assert.equal(warnings.length, 1);
-        assert.match(warnings[0] ?? "", /pattern count/iu);
-        assert.match(
-          warnings[0] ?? "",
-          new RegExp(excessCount.toLocaleString(), "u"),
+        assert.equal(
+          warnings[0],
+          `The matching pattern count '${excessCount.toLocaleString()}' exceeds the maximum '${maxPatternCountString}'. Using only the first '${maxPatternCountString}'.`,
         );
-        assert.match(warnings[0] ?? "", new RegExp(maxPatternCountString, "u"));
       });
 
       it("should keep patterns at the maximum count", (): void => {
