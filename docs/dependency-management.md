@@ -32,11 +32,12 @@ Run `npm install` to obtain dependencies. The checked-in npm configuration files
 ([`.npmrc`][npmrc] and [`src/task/.npmrc`][srctasknpmrc]) do not set a registry.
 By default, npm uses [the public npm registry][npmregistry].
 
-Public GitHub Actions workflows and Azure Pipelines pull request validation use
-the public npm registry without feed credentials. This lets pull requests from
-forks install dependencies without access to the internal feed. The production
+Public GitHub Actions workflows use the public npm registry without feed
+credentials. Azure Pipelines PR validation uses built-in authentication to the
+Azure Artifacts feed in each pipeline's own organization. The pipelines disable
+npm lifecycle scripts during restores. The production
 [Azure Pipelines build template][azuredevopstemplate] and release pipeline
-authenticate to the Office Azure Artifacts npm feed at runtime.
+authenticate to the organization's feed at runtime.
 
 During CI/CD builds, `npm ci` resolves dependencies from the lockfile, ensuring
 reproducible builds. Both checked-in `.npmrc` files set

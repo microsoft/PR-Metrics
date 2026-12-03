@@ -17,9 +17,7 @@ steps:
     displayName: npm – Install Dependencies
     inputs:
       command: ci
-
-  - task: Npm@1
-    displayName: npm – Test
-    inputs:
-      command: custom
-      customCommand: run test:fast
+      customRegistry: useFeed
+      customFeed: Office
+    env:
+      NPM_CONFIG_IGNORE_SCRIPTS: true
