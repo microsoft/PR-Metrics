@@ -1,6 +1,6 @@
 # Dependency Management
 
-This guide describes how PR Metrics selects, obtains, and tracks its
+This document describes how PR Metrics selects, obtains, and tracks its
 dependencies.
 
 ## Ecosystem
