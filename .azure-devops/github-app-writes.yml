@@ -8,10 +8,10 @@ pr: none
 parameters:
   - name: canaryArtifactId
     type: string
-    default: '0'
+    default: "0"
   - name: canaryRunId
     type: string
-    default: '0'
+    default: "0"
 
 resources:
   repositories:
