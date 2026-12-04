@@ -44,7 +44,7 @@ hasn't been tampered with and was built from the expected source code.
 
    ```batchfile
    gh attestation verify ms-omex.PRMetrics.vsix --repo microsoft/PR-Metrics ^
-     --signer-workflow microsoft/PR-Metrics/.github/workflows/release-publish.yml ^
+     --signer-workflow microsoft/PR-Metrics/.github/workflows/release-publish.yml@refs/heads/main ^
      --bundle ms-omex.PRMetrics.vsix.intoto.jsonl
    ```
 

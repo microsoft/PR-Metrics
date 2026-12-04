@@ -68,7 +68,7 @@ jobs:
         run: |-
           Copy-Item -LiteralPath $env:PROVENANCE_BUNDLE -Destination 'ms-omex.PRMetrics.vsix.intoto.jsonl' -ErrorAction Stop
           gh attestation verify ms-omex.PRMetrics.vsix --bundle ms-omex.PRMetrics.vsix.intoto.jsonl `
-            --repo "$env:GITHUB_REPOSITORY" --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/release-publish.yml"
+            --repo "$env:GITHUB_REPOSITORY" --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/release-publish.yml@refs/heads/main"
         env:
           GH_TOKEN: ${{ github.token }}
           PROVENANCE_BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
