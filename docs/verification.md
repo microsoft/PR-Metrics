@@ -13,9 +13,10 @@ Each release of PR Metrics includes:
 1. **Cosign Signature**: Cryptographic signature using Sigstore's keyless
    signing
 
-Both the main artifact (`ms-omex.PRMetrics.vsix`) and the signature bundle
-(`ms-omex.PRMetrics.vsix.sigstore.json`) are available on the
-[GitHub Releases page][releases].
+The [GitHub Releases page][releases] provides the VSIX
+(`ms-omex.PRMetrics.vsix`), its Cosign signature bundle
+(`ms-omex.PRMetrics.vsix.sigstore.json`), and the SLSA build provenance bundle
+(`ms-omex.PRMetrics.vsix.intoto.jsonl`).
 
 ## Verifying Build Provenance Attestation
 
@@ -25,27 +26,32 @@ hasn't been tampered with and was built from the expected source code.
 
 ### GitHub CLI Prerequisites
 
-- [GitHub CLI (`gh`)][gh-cli] version 2.49.0 or later
+- The latest version of [GitHub CLI (`gh`)][gh-cli]
 
 ### GitHub CLI Verification Steps
 
-1. Download the VSIX file from the [releases page][releases]:
+1. Download the VSIX and build provenance bundle from the same
+   [release][releases]. Replace `{version}` with the release tag.
 
    ```batchfile
-   gh release download {version} --repo microsoft/PR-Metrics --pattern "ms-omex.PRMetrics.vsix"
+   gh release download {version} --repo microsoft/PR-Metrics ^
+     --pattern "ms-omex.PRMetrics.vsix" ^
+     --pattern "ms-omex.PRMetrics.vsix.intoto.jsonl"
    ```
 
-1. Verify the attestation:
+1. Verify the VSIX with the downloaded bundle and require the release workflow
+   as the signer:
 
    ```batchfile
-   gh attestation verify ms-omex.PRMetrics.vsix --repo microsoft/PR-Metrics
+   gh attestation verify ms-omex.PRMetrics.vsix --repo microsoft/PR-Metrics ^
+     --signer-workflow microsoft/PR-Metrics/.github/workflows/release-publish.yml@refs/heads/main ^
+     --bundle ms-omex.PRMetrics.vsix.intoto.jsonl
    ```
 
 1. Expected output (if verification succeeds):
 
    ```text
    Loaded digest sha256:... for file://ms-omex.PRMetrics.vsix
-   Loaded 1 attestation from GitHub API
    ✓ Verification succeeded!
 
    sha256:... was attested by:
@@ -92,10 +98,13 @@ process and can be verified without needing to manage signing keys.
 1. Download both the VSIX file and the signature bundle:
 
    ```batchfile
-   gh release download {version} --repo microsoft/PR-Metrics --pattern "*.vsix*"
+   gh release download {version} --repo microsoft/PR-Metrics ^
+     --pattern "ms-omex.PRMetrics.vsix" ^
+     --pattern "ms-omex.PRMetrics.vsix.sigstore.json"
    ```
 
    This will download:
+
    - `ms-omex.PRMetrics.vsix` (the artifact)
    - `ms-omex.PRMetrics.vsix.sigstore.json` (the signature bundle)
 
