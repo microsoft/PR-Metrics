@@ -168,6 +168,7 @@ function Invoke-RestMethod
 {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'The fixture intercepts the live Azure REST write.')]
     [CmdletBinding()]
+    [OutputType([hashtable])]
     param([string] $Uri, [string] $Method, [hashtable] $Headers, [int] $MaximumRedirection, [string] $Body, [string] $ContentType, [int] $TimeoutSec)
 
     if ($Uri -cne 'https://dev.azure.com/office/e853b87d-318c-4879-bedc-5855f3483b54/_apis/build/builds/918/tags?api-version=7.1' -or
