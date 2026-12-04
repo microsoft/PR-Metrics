@@ -14,7 +14,7 @@ function Get-OfficeAutomationBuildPage
     $base = 'https://dev.azure.com/office/e853b87d-318c-4879-bedc-5855f3483b54/_apis/build/builds'
     $responseHeaders = @{}
     $page = Invoke-RestMethod -Uri "$base$Query" -Headers @{ Authorization = "Bearer $env:SYSTEM_ACCESSTOKEN" } `
-        -MaximumRedirection 0 -ResponseHeadersVariable 'responseHeaders'
+        -MaximumRedirection 0 -TimeoutSec 30 -ResponseHeadersVariable 'responseHeaders'
     return [pscustomobject]@{
         Builds = $page.value
         Next = $responseHeaders['x-ms-continuationtoken'] | Select-Object -First 1
@@ -82,7 +82,7 @@ function Add-OfficeAutomationBuildTagSet
 
     $body = ConvertTo-Json -InputObject $Tags -Compress
     $response = Invoke-RestMethod -Uri $Uri -Method Post `
-        -Headers @{ Authorization = "Bearer $env:SYSTEM_ACCESSTOKEN" } -MaximumRedirection 0 `
+        -Headers @{ Authorization = "Bearer $env:SYSTEM_ACCESSTOKEN" } -MaximumRedirection 0 -TimeoutSec 30 `
         -Body $body -ContentType 'application/json'
     $confirmed = if ($response -is [array]) { $response } else { $response.value }
     foreach ($tag in $Tags)
@@ -125,7 +125,7 @@ function Invoke-OfficeWorkRecordCanary
     }
 
     $response = Invoke-RestMethod -Uri $uri -Method Get `
-        -Headers @{ Authorization = "Bearer $env:SYSTEM_ACCESSTOKEN" } -MaximumRedirection 0
+        -Headers @{ Authorization = "Bearer $env:SYSTEM_ACCESSTOKEN" } -MaximumRedirection 0 -TimeoutSec 30
     $tags = if ($response -is [array]) { $response } else { $response.value }
     foreach ($sample in @($index, $first, $second))
     {
@@ -173,7 +173,7 @@ function Find-GitHubCompletedRun
 {
     param
     (
-        [ValidateSet('pr-automation', 'ci-pins', 'github-release')]
+        [ValidateSet('pr-automation', 'ci-pins', 'github-release', IgnoreCase = $false)]
         [string] $Operation,
         [DateTimeOffset] $After,
         [string[]] $Processed
@@ -188,7 +188,7 @@ function Select-GitHubCompletedRun
 {
     param
     (
-        [ValidateSet('pr-automation', 'ci-pins', 'github-release')]
+        [ValidateSet('pr-automation', 'ci-pins', 'github-release', IgnoreCase = $false)]
         [string] $Operation,
         [System.Collections.IDictionary[]] $Runs,
         [DateTimeOffset] $After,
