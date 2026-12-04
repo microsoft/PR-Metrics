@@ -1,0 +1,38 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
+---
+trigger: none
+pr: none
+
+resources:
+  repositories:
+    - repository: OfficePipelineTemplates
+      type: git
+      name: 1ESPipelineTemplates/OfficePipelineTemplates
+      ref: refs/tags/release
+
+extends:
+  template: v1/Office.Official.PipelineTemplate.yml@OfficePipelineTemplates
+  parameters:
+    settings:
+      networkIsolationPolicy: Permissive,CFSClean,CFSClean2,CFSClean3
+    sdl:
+      sourceAnalysisPool:
+        name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+        os: windows
+        image: windows-latest
+    stages:
+      - stage: Commissioning
+        displayName: Release initiation is not enabled
+        condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
+        jobs:
+          - job: NotEnabled
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              os: linux
+              image: ubuntu-latest
+            steps:
+              - checkout: none
+              - pwsh: Write-Host 'Release initiation is not enabled in this definition.'
+                displayName: Report commissioning-only state
