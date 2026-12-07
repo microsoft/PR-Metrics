@@ -5,7 +5,7 @@ Set-StrictMode -Version Latest
 
 function Get-GitHubAutomationWorkflow
 {
-    param([ValidateSet('pr-automation', 'github-release', 'ci-pins')] [string] $Operation)
+    param([ValidateSet('pr-automation', 'github-release', 'ci-pins', IgnoreCase = $false)] [string] $Operation)
 
     switch ($Operation)
     {
@@ -101,7 +101,7 @@ function Get-GitHubCompletedProducer
     param
     (
         [Parameter(Mandatory)]
-        [ValidateSet('github-release', 'ci-pins')]
+        [ValidateSet('github-release', 'ci-pins', IgnoreCase = $false)]
         [string] $Operation,
         [Parameter(Mandatory)]
         [ValidateRange(1, [long]::MaxValue)]
