@@ -143,13 +143,13 @@ function Get-GitHubRunWindow
     $from = $Start.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture)
     $until = $End.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture)
     $path = "repos/microsoft/PR-Metrics/actions/workflows/$Workflow/runs?status=completed&created=$from..$until&per_page=100"
-    $pages = @(Get-GitHubProducerApi -Path $path -Paginate)
-    if ($pages.Count -eq 0)
+    $first = Get-GitHubProducerApi -Path $path
+    if ($null -eq $first)
     {
         throw 'GitHub did not return the completed run list.'
     }
 
-    if ($pages[0]['total_count'] -ge 1000)
+    if ($first['total_count'] -ge 1000)
     {
         $seconds = [long] [Math]::Floor(($End - $Start).TotalSeconds / 2)
         if ($seconds -lt 1)
@@ -163,9 +163,13 @@ function Get-GitHubRunWindow
         return
     }
 
-    foreach ($page in $pages)
+    $first['workflow_runs']
+    if ($first['total_count'] -gt 100)
     {
-        $page['workflow_runs']
+        foreach ($page in (Get-GitHubProducerApi -Path "$path&page=2" -Paginate))
+        {
+            $page['workflow_runs']
+        }
     }
 }
 

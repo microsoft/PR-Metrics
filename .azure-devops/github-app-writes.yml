@@ -155,7 +155,7 @@ extends:
                   $ErrorActionPreference = 'Stop'
                   . ./.azure-devops/OfficeGeneratedCommitProvenance.ps1
                   Invoke-OfficeProvenanceCanary -BuildId $env:BUILD_BUILDID -DefinitionId $env:SYSTEM_DEFINITIONID
-                displayName: Verify the native ZIP using the same reader as approval
+                displayName: Verify the signed native provenance artifact
                 env:
                   SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
