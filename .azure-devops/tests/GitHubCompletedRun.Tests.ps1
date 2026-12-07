@@ -56,3 +56,46 @@ if (($runs.id -join ',') -cne ((1..102) -join ','))
 {
     throw 'Expected all runs from both halves in order, without fetching the first page twice.'
 }
+
+$env:BUILD_SOURCEBRANCH = 'refs/heads/main'
+$env:BUILD_REPOSITORY_NAME = 'microsoft/PR-Metrics'
+$env:SYSTEM_DEFINITIONID = '7'
+$env:BUILD_BUILDID = '42'
+$env:SYSTEM_ACCESSTOKEN = 'fixture'
+
+function Invoke-FixtureRestMethod
+{
+    param([string] $Method, [string] $Body)
+
+    if ($Method -ceq 'Post')
+    {
+        return @{ value = @(ConvertFrom-Json -InputObject $Body) }
+    }
+
+    return @{ value = $script:storedTags }
+}
+
+Set-Alias -Name Invoke-RestMethod -Value Invoke-FixtureRestMethod -Scope Script
+
+$indexTag = 'github-actions-work-record-canary'
+$firstTag = 'github-actions-attempt-canary-1'
+$secondTag = 'github-actions-attempt-canary-2'
+$script:storedTags = @($indexTag, $firstTag, $secondTag)
+Invoke-OfficeWorkRecordCanary
+
+foreach ($tagSet in @(@(), @($indexTag), @($indexTag, $firstTag, $secondTag, $secondTag)))
+{
+    $script:storedTags = $tagSet
+    try
+    {
+        Invoke-OfficeWorkRecordCanary
+        throw "The canary accepted an incomplete or duplicate tag set: $($tagSet -join ', ')."
+    }
+    catch
+    {
+        if ($_.Exception.Message -cnotlike 'Office did not retain exactly one commissioning tag *')
+        {
+            throw
+        }
+    }
+}

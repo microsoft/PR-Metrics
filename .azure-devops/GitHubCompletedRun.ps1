@@ -128,10 +128,10 @@ function Invoke-OfficeWorkRecordCanary
 
     $response = Invoke-RestMethod -Uri $uri -Method Get `
         -Headers @{ Authorization = "Bearer $env:SYSTEM_ACCESSTOKEN" } -MaximumRedirection 0 -TimeoutSec 30
-    $tags = if ($response -is [array]) { $response } else { $response.value }
+    $tags = @(if ($response -is [array]) { $response } else { $response.value })
     foreach ($sample in @($index, $first, $second))
     {
-        if (@($tags -ceq $sample).Count -ne 1)
+        if (($tags -ceq $sample).Count -ne 1)
         {
             throw "Office did not retain exactly one commissioning tag '$sample'."
         }
