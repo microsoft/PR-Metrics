@@ -28,24 +28,16 @@ and development dependencies (required only for building, testing, and linting).
 
 ## Obtaining
 
-Dependencies are obtained via `npm install`. The checked-in npm configuration
-files ([`.npmrc`][npmrc] at the repository root and
-[`src/task/.npmrc`][srctasknpmrc]) both configure the registry as the Microsoft
-Package Feed Proxy (`https://packagefeedproxy.microsoft.io/npm/`), not
-[the public npm registry][npmregistry] directly. The repository-root file is the
-effective configuration for `npm install` and `npm ci` run from the repository
-root, while the `src/task/` file keeps task-local npm operations on the same
-proxy. The proxy fronts and serves packages from the public npm ecosystem, so
-`npm install` and `npm ci` behave the same as they would against npmjs.org.
+Run `npm install` to obtain dependencies. The checked-in npm configuration files
+([`.npmrc`][npmrc] and [`src/task/.npmrc`][srctasknpmrc]) do not set a registry.
+By default, npm uses [the public npm registry][npmregistry].
 
-Active pipeline npm restores do not directly configure `registry.npmjs.org`
-either. The GitHub Actions workflows (`build.yml`, `release-initiate.yml`, and
-`release-publish.yml`) run `npm ci` using the checked-in proxy configuration as
-is, while the [Azure Pipelines build and release templates][azuredevopstemplate]
-overwrite the working `.npmrc` at runtime to point at an explicit Office npm
-feed (`https://pkgs.dev.azure.com/office/_packaging/Office/npm/registry/`)
-instead of the proxy. All communication with the proxy and the Office feed uses
-HTTPS.
+Public GitHub Actions workflows use the public npm registry without feed
+credentials. Azure Pipelines PR validation uses built-in authentication to the
+Azure Artifacts feed in each pipeline's own organization. The pipelines disable
+npm lifecycle scripts during restores. The production
+[Azure Pipelines build template][azuredevopstemplate] and release pipeline
+authenticate to the organization's feed at runtime.
 
 During CI/CD builds, `npm ci` resolves dependencies from the lockfile, ensuring
 reproducible builds. Both checked-in `.npmrc` files set

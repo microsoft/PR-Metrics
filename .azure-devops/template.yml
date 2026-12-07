@@ -21,20 +21,7 @@ stages:
             os: linux
             image: ubuntu-latest
           steps:
-            - checkout: self
-              displayName: Checkout
-              persistCredentials: false
-
-            - task: UseNode@1
-              displayName: Install Node.js
-              inputs:
-                versionSource: spec
-                version: 24.18.1
-
-            - task: Npm@1
-              displayName: npm – Install Dependencies
-              inputs:
-                command: ci
+            - template: pr-npm-steps.yml
 
             - task: Npm@1
               displayName: npm – Lint
@@ -46,7 +33,7 @@ stages:
               displayName: npm – Build
               inputs:
                 command: custom
-                customCommand: run build
+                customCommand: run build:no-install
         ${{ else }}:
           pool:
             name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
@@ -123,7 +110,13 @@ stages:
             - template: production-pr-metrics-steps.yml
         ${{ else }}:
           steps:
-            - template: test-steps.yml
+            - template: pr-npm-steps.yml
+
+            - task: Npm@1
+              displayName: npm – Test
+              inputs:
+                command: custom
+                customCommand: run test:fast
 
       - job: PRMetrics_Windows
         displayName: PR Metrics – Windows
@@ -139,7 +132,13 @@ stages:
             - template: production-pr-metrics-steps.yml
         ${{ else }}:
           steps:
-            - template: test-steps.yml
+            - template: pr-npm-steps.yml
+
+            - task: Npm@1
+              displayName: npm – Test
+              inputs:
+                command: custom
+                customCommand: run test:fast
 
       - job: Validation
         displayName: Validation
