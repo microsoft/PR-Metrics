@@ -140,10 +140,11 @@ jobs:
 
       # The API commit updates the remote only. Sync it locally before creating
       # the release PR.
-      - name: Git – Sync Local with Remote
-        run: |-
-          git fetch origin releases/v$env:version
-          git reset --hard origin/releases/v$env:version
+      - name: Git – Fetch Release Branch
+        run: git fetch origin releases/v$env:version
+
+      - name: Git – Reset to Remote Release Branch
+        run: git reset --hard origin/releases/v$env:version
 
       - name: PR – Create
         run: >-

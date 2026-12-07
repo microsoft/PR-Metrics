@@ -1,6 +1,8 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
 
+param([switch] $RunCanary)
+
 Set-StrictMode -Version Latest
 
 function Test-OfficeGeneratedCommitProvenance
@@ -230,4 +232,10 @@ function Invoke-OfficeProvenanceCanary
     }
 
     Write-Output -InputObject 'Verified the native Office provenance download and producing job.'
+}
+
+if ($RunCanary)
+{
+    $ErrorActionPreference = 'Stop'
+    Invoke-OfficeProvenanceCanary -BuildId $env:BUILD_BUILDID -DefinitionId $env:SYSTEM_DEFINITIONID
 }

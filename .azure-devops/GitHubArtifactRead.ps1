@@ -1,6 +1,8 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
 
+param([switch] $RunCanary)
+
 Set-StrictMode -Version Latest
 
 function Assert-GitHubArtifactRead
@@ -109,4 +111,15 @@ function Save-GitHubWriteArtifact
     }
 
     Assert-GitHubArtifactRead -Metadata $Metadata -ArtifactId $ArtifactId -RunId $RunId -ArchivePath $ArchivePath
+}
+
+if ($RunCanary)
+{
+    $ErrorActionPreference = 'Stop'
+    if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN) -or $env:GH_TOKEN.StartsWith('$('))
+    {
+        throw 'The canary did not receive the GitHub App token.'
+    }
+
+    Invoke-GitHubArtifactReadCanary -ArtifactId $env:CANARY_ARTIFACT_ID -RunId $env:CANARY_RUN_ID
 }

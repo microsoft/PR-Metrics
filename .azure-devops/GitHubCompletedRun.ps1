@@ -1,6 +1,8 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
 
+param([switch] $RunCanary)
+
 Set-StrictMode -Version Latest
 
 . (Join-Path -Path $PSScriptRoot -ChildPath 'GitHubAppWriteProducer.ps1')
@@ -293,4 +295,10 @@ function ConvertTo-OfficeGitHubRunMatrix
     }
 
     return $matrix
+}
+
+if ($RunCanary)
+{
+    $ErrorActionPreference = 'Stop'
+    Invoke-OfficeWorkRecordCanary
 }

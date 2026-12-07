@@ -44,21 +44,12 @@ extends:
               - checkout: self
                 persistCredentials: false
 
-              - pwsh: |
-                  $ErrorActionPreference = 'Stop'
-                  if ($env:BUILD_REPOSITORY_NAME -cne 'microsoft/PR-Metrics' -or
-                      $env:CANARY_ARTIFACT_ID -cnotmatch '\A(0|[1-9][0-9]{0,17})\z' -or
-                      $env:CANARY_RUN_ID -cnotmatch '\A(0|[1-9][0-9]{0,17})\z' -or
-                      (($env:CANARY_ARTIFACT_ID -ceq '0') -ne ($env:CANARY_RUN_ID -ceq '0')))
-                  {
-                      throw 'Use both artifact and run IDs for an Actions read check, or omit both for a signing check.'
-                  }
-
-                  if ($env:CANARY_ARTIFACT_ID -cne '0')
-                  {
-                      Write-Host '##vso[task.setvariable variable=verifyArtifact;isReadOnly=true]true'
-                  }
+              - task: PowerShell@2
                 displayName: Validate canary inputs
+                inputs:
+                  targetType: filePath
+                  filePath: .azure-devops/Assert-OfficeCanaryInputs.ps1
+                  pwsh: true
                 env:
                   CANARY_ARTIFACT_ID: ${{ parameters.canaryArtifactId }}
                   CANARY_RUN_ID: ${{ parameters.canaryRunId }}
@@ -74,19 +65,12 @@ extends:
                 env:
                   GITHUB_APP_PERMISSIONS: '{"contents":"read"}'
 
-              - pwsh: |
-                  $ErrorActionPreference = 'Stop'
-                  if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN) -or $env:GH_TOKEN.StartsWith('$('))
-                  {
-                      throw 'The signing canary did not receive the GitHub App token.'
-                  }
-
-                  $id = gh api --hostname github.com repos/microsoft/PR-Metrics/contents/.github/release-version.json --jq '.type'
-                  if ($LASTEXITCODE -ne 0 -or $id -cne 'file')
-                  {
-                      throw 'The Office signing identity did not produce a usable repository read token.'
-                  }
+              - task: PowerShell@2
                 displayName: Verify the Office token without Actions access
+                inputs:
+                  targetType: filePath
+                  filePath: .azure-devops/Test-OfficeGitHubReadToken.ps1
+                  pwsh: true
                 env:
                   GH_TOKEN: $(GitHubAppToken)
 
@@ -102,17 +86,14 @@ extends:
                 env:
                   GITHUB_APP_PERMISSIONS: '{"actions":"read"}'
 
-              - pwsh: |
-                  $ErrorActionPreference = 'Stop'
-                  if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN) -or $env:GH_TOKEN.StartsWith('$('))
-                  {
-                      throw 'The canary did not receive the GitHub App token.'
-                  }
-
-                  . ./.azure-devops/GitHubArtifactRead.ps1
-                  Invoke-GitHubArtifactReadCanary -ArtifactId $env:CANARY_ARTIFACT_ID -RunId $env:CANARY_RUN_ID
+              - task: PowerShell@2
                 displayName: Verify artifact download and digest
                 condition: and(succeeded(), eq(variables['verifyArtifact'], 'true'))
+                inputs:
+                  targetType: filePath
+                  filePath: .azure-devops/GitHubArtifactRead.ps1
+                  arguments: -RunCanary
+                  pwsh: true
                 env:
                   GH_TOKEN: $(GitHubAppToken)
                   CANARY_ARTIFACT_ID: ${{ parameters.canaryArtifactId }}
@@ -130,16 +111,14 @@ extends:
                   targetPath: $(Build.ArtifactStagingDirectory)/provenance.json
                   artifactName: office-provenance-canary
             steps:
-              - checkout: none
-              - pwsh: |
-                  $ErrorActionPreference = 'Stop'
-                  @{
-                      schemaVersion = 1
-                      officeBuildId = [int] $env:BUILD_BUILDID
-                      officeJobId = ([guid] $env:SYSTEM_JOBID).ToString('D')
-                  } | ConvertTo-Json -Compress |
-                      Set-Content -LiteralPath (Join-Path -Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY -ChildPath 'provenance.json') -Encoding utf8NoBOM
+              - checkout: self
+                persistCredentials: false
+              - task: PowerShell@2
                 displayName: Record only the current build and job IDs
+                inputs:
+                  targetType: filePath
+                  filePath: .azure-devops/New-OfficeProvenanceCanaryRecord.ps1
+                  pwsh: true
 
           - job: VerifyOfficeProofCanary
             displayName: Verify actual Office provenance source and signed download
@@ -151,18 +130,22 @@ extends:
             steps:
               - checkout: self
                 persistCredentials: false
-              - pwsh: |
-                  $ErrorActionPreference = 'Stop'
-                  . ./.azure-devops/OfficeGeneratedCommitProvenance.ps1
-                  Invoke-OfficeProvenanceCanary -BuildId $env:BUILD_BUILDID -DefinitionId $env:SYSTEM_DEFINITIONID
+              - task: PowerShell@2
                 displayName: Verify the signed native provenance artifact
+                inputs:
+                  targetType: filePath
+                  filePath: .azure-devops/OfficeGeneratedCommitProvenance.ps1
+                  arguments: -RunCanary
+                  pwsh: true
                 env:
                   SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
-              - pwsh: |
-                  $ErrorActionPreference = 'Stop'
-                  . ./.azure-devops/GitHubCompletedRun.ps1
-                  Invoke-OfficeWorkRecordCanary
+              - task: PowerShell@2
                 displayName: Verify that Office retains separate work records and accepts a repeated tag
+                inputs:
+                  targetType: filePath
+                  filePath: .azure-devops/GitHubCompletedRun.ps1
+                  arguments: -RunCanary
+                  pwsh: true
                 env:
                   SYSTEM_ACCESSTOKEN: $(System.AccessToken)
