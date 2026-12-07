@@ -126,7 +126,7 @@ jobs:
         run: Set-Content -Path '.github/release-publish-trigger.txt' -Value $env:version
 
       - name: Git – Create Branch
-        run: git checkout -b release/v$env:version
+        run: git checkout -b releases/v$env:version
 
       # stage-all-files replaces a separate git add. create-branch-on-remote
       # pushes the new branch before the signed GraphQL commit is created.
@@ -142,8 +142,8 @@ jobs:
       # the release PR.
       - name: Git – Sync Local with Remote
         run: |-
-          git fetch origin release/v$env:version
-          git reset --hard origin/release/v$env:version
+          git fetch origin releases/v$env:version
+          git reset --hard origin/releases/v$env:version
 
       - name: PR – Create
         run: >-
