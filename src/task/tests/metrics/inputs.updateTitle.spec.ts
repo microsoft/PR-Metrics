@@ -5,11 +5,12 @@
 
 import * as InputsDefault from "../../src/metrics/inputsDefault.js";
 import { createInputsMocks, createSut } from "./inputsTestSetup.js";
-import { deepEqual, when } from "ts-mockito";
+import { deepEqual, verify, when } from "ts-mockito";
 import type Inputs from "../../src/metrics/inputs.js";
 import type Logger from "../../src/utilities/logger.js";
 import type RunnerInvoker from "../../src/runners/runnerInvoker.js";
 import assert from "node:assert/strict";
+import { localize } from "../testUtilities/stubLocalization.js";
 
 describe("inputs.ts", (): void => {
   let logger: Logger;
@@ -26,13 +27,10 @@ describe("inputs.ts", (): void => {
           null,
           "",
           " ",
-          "abc",
           "true",
           "True",
           "TRUE",
           "tRUE",
-          "null",
-          "undefined",
         ];
 
         testCases.forEach((updateTitle: string | null): void => {
@@ -47,6 +45,28 @@ describe("inputs.ts", (): void => {
 
             // Assert
             assert.equal(inputs.updateTitle, InputsDefault.updateTitle);
+          });
+        });
+      }
+
+      {
+        const testCases: string[] = ["abc", "null", "undefined"];
+
+        testCases.forEach((updateTitle: string): void => {
+          it(`should report the default when the input '${updateTitle}' is invalid`, (): void => {
+            // Arrange
+            when(
+              runnerInvoker.getInput(deepEqual(["Update", "Title"])),
+            ).thenReturn(updateTitle);
+
+            // Act
+            const inputs: Inputs = createSut(logger, runnerInvoker);
+
+            // Assert
+            assert.equal(inputs.updateTitle, InputsDefault.updateTitle);
+            verify(
+              logger.logInfo(localize("metrics.inputs.adjustingUpdateTitle")),
+            ).once();
           });
         });
       }

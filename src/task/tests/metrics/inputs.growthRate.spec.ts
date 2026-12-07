@@ -11,6 +11,7 @@ import type Logger from "../../src/utilities/logger.js";
 import type RunnerInvoker from "../../src/runners/runnerInvoker.js";
 import assert from "node:assert/strict";
 import { invalidNumericStrings } from "../testUtilities/fixtures/invalidInputs.js";
+import { localize } from "../testUtilities/stubLocalization.js";
 
 describe("inputs.ts", (): void => {
   let logger: Logger;
@@ -42,7 +43,10 @@ describe("inputs.ts", (): void => {
             assert.equal(inputs.growthRate, InputsDefault.growthRate);
             verify(
               logger.logInfo(
-                `Adjusting the growth rate input to '${InputsDefault.growthRate.toLocaleString()}'.`,
+                localize(
+                  "metrics.inputs.adjustingGrowthRate",
+                  InputsDefault.growthRate.toLocaleString(),
+                ),
               ),
             ).once();
           });
@@ -74,7 +78,10 @@ describe("inputs.ts", (): void => {
             assert.equal(inputs.growthRate, InputsDefault.growthRate);
             verify(
               logger.logInfo(
-                `Adjusting the growth rate input to '${InputsDefault.growthRate.toLocaleString()}'.`,
+                localize(
+                  "metrics.inputs.adjustingGrowthRate",
+                  InputsDefault.growthRate.toLocaleString(),
+                ),
               ),
             ).once();
           });

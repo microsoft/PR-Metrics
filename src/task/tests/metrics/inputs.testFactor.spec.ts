@@ -11,6 +11,7 @@ import type Logger from "../../src/utilities/logger.js";
 import type RunnerInvoker from "../../src/runners/runnerInvoker.js";
 import assert from "node:assert/strict";
 import { invalidNumericStrings } from "../testUtilities/fixtures/invalidInputs.js";
+import { localize } from "../testUtilities/stubLocalization.js";
 
 describe("inputs.ts", (): void => {
   let logger: Logger;
@@ -42,7 +43,10 @@ describe("inputs.ts", (): void => {
             assert.equal(inputs.testFactor, InputsDefault.testFactor);
             verify(
               logger.logInfo(
-                `Adjusting the test factor input to '${InputsDefault.testFactor.toLocaleString()}'.`,
+                localize(
+                  "metrics.inputs.adjustingTestFactor",
+                  InputsDefault.testFactor.toLocaleString(),
+                ),
               ),
             ).once();
           });
@@ -72,7 +76,10 @@ describe("inputs.ts", (): void => {
             assert.equal(inputs.testFactor, InputsDefault.testFactor);
             verify(
               logger.logInfo(
-                `Adjusting the test factor input to '${InputsDefault.testFactor.toLocaleString()}'.`,
+                localize(
+                  "metrics.inputs.adjustingTestFactor",
+                  InputsDefault.testFactor.toLocaleString(),
+                ),
               ),
             ).once();
           });
