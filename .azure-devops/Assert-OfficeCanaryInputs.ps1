@@ -14,5 +14,5 @@ if ($env:BUILD_REPOSITORY_NAME -cne 'microsoft/PR-Metrics' -or
 
 if ($env:CANARY_ARTIFACT_ID -cne '0')
 {
-    Write-Host -Object '##vso[task.setvariable variable=verifyArtifact;isReadOnly=true]true'
+    Write-Output -InputObject '##vso[task.setvariable variable=verifyArtifact;isReadOnly=true]true'
 }
