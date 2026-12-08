@@ -1,0 +1,367 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
+jobs:
+  - job: DiscoverPullRequests
+    displayName: Find a completed same-repository Build
+    pool:
+      name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+      os: linux
+      image: ubuntu-latest
+    steps:
+      - checkout: self
+        persistCredentials: false
+      - template: office-app-token-steps.yml
+        parameters:
+          displayName: Mint the Build discovery reader
+          permissions: '{"actions":"read"}'
+      - pwsh: |
+          $ErrorActionPreference = 'Stop'
+          $start = [DateTimeOffset]::MinValue
+          $culture = [cultureinfo]::InvariantCulture
+          $style = [Globalization.DateTimeStyles]::AssumeUniversal
+          if ($env:BUILD_REPOSITORY_NAME -cne 'microsoft/PR-Metrics' -or
+              -not [DateTimeOffset]::TryParseExact($env:AUTOMATION_START_UTC, "yyyy-MM-dd'T'HH:mm:ss'Z'", $culture, $style, [ref] $start) -or
+              $start -gt [DateTimeOffset]::UtcNow -or
+              [string]::IsNullOrWhiteSpace($env:GH_TOKEN) -or $env:GH_TOKEN.StartsWith('$('))
+          {
+              throw 'Build discovery requires a protected source, UTC cutover time, and Actions reader.'
+          }
+
+          . ./.azure-devops/GitHubCompletedRun.ps1
+          $processed = @(Get-OfficeProcessedGitHubRun -After $start -IncludeRetries)
+          $runs = @(Find-GitHubCompletedRun -Operation 'pr-automation' -After $start -Processed $processed)
+          $next = Select-OfficeGitHubAttempt -Runs $runs -RetryTags $processed
+          $id = if ($null -ne $next) { $next.RunId } else { 0 }
+          $attempt = if ($null -ne $next) { $next.RunAttempt } else { 0 }
+          Write-Host "##vso[task.setvariable variable=runId;isOutput=true;isReadOnly=true]$id"
+          Write-Host "##vso[task.setvariable variable=runAttempt;isOutput=true;isReadOnly=true]$attempt"
+        name: discover
+        displayName: Select a Build attempt without blocking new work on retries
+        env:
+          AUTOMATION_START_UTC: $(AutomationStartUtc)
+          GH_TOKEN: $(GitHubAppToken)
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+  - job: PrepareChanges
+    displayName: Validate the Build source and patch without a write token
+    pool:
+      name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+      os: linux
+      image: ubuntu-latest
+    dependsOn: DiscoverPullRequests
+    condition: and(succeeded(), ne(dependencies.DiscoverPullRequests.outputs['discover.runId'], '0'))
+    variables:
+      runId: $[ dependencies.DiscoverPullRequests.outputs['discover.runId'] ]
+      runAttempt: $[ dependencies.DiscoverPullRequests.outputs['discover.runAttempt'] ]
+    templateContext:
+      outputs:
+        - output: pipelineArtifact
+          targetPath: $(Build.ArtifactStagingDirectory)/provenance.json
+          artifactName: pr-metrics-generated-intent
+    steps:
+      - checkout: self
+        persistCredentials: false
+      - template: office-app-token-steps.yml
+        parameters:
+          displayName: Mint the PR patch reader
+          permissions: '{"actions":"read","contents":"read","pull_requests":"read"}'
+      - pwsh: |
+          $ErrorActionPreference = 'Stop'
+          . ./.azure-devops/OfficePullRequestPrepare.ps1
+          $result = Get-OfficePullRequestWork -RunId $env:SOURCE_RUN_ID -RunAttempt $env:SOURCE_RUN_ATTEMPT
+          $destination = Join-Path -Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY -ChildPath 'provenance.json'
+          $tree = Write-OfficeGeneratedIntent -Work $result -Destination $destination `
+              -BuildId $env:BUILD_BUILDID -JobId $env:SYSTEM_JOBID -JobAttempt $env:SYSTEM_JOBATTEMPT
+          $result.HasChanges = Test-AutomationSha -Value $tree
+          foreach ($property in @('Applicable', 'PatchReady', 'HasChanges'))
+          {
+              $value = $result.$property.ToString().ToLowerInvariant()
+              Write-Host "##vso[task.setvariable variable=$property;isOutput=true;isReadOnly=true]$value"
+          }
+          if ($result.HasChanges)
+          {
+              Write-Host "##vso[task.setvariable variable=expectedTree;isOutput=true;isReadOnly=true]$tree"
+          }
+          if ($result.Applicable -and (Test-AutomationSha -Value $result.RecoveredSha))
+          {
+              Write-Host "##vso[task.setvariable variable=recoveredSha;isOutput=true;isReadOnly=true]$($result.RecoveredSha)"
+          }
+        name: prepare
+        displayName: Verify the exact Build patch and record its expected tree
+        env:
+          GH_TOKEN: $(GitHubAppToken)
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+          SOURCE_RUN_ID: $(runId)
+          SOURCE_RUN_ATTEMPT: $(runAttempt)
+
+  - job: ReportPending
+    displayName: Request pending statuses on the original Build SHA
+    pool:
+      name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+      os: linux
+      image: ubuntu-latest
+    dependsOn: [DiscoverPullRequests, PrepareChanges]
+    condition: and(succeeded(), eq(dependencies.PrepareChanges.outputs['prepare.Applicable'], 'true'))
+    variables:
+      runId: $[ dependencies.DiscoverPullRequests.outputs['discover.runId'] ]
+      runAttempt: $[ dependencies.DiscoverPullRequests.outputs['discover.runAttempt'] ]
+    steps:
+      - checkout: self
+        persistCredentials: false
+      - template: office-app-token-steps.yml
+        parameters:
+          displayName: Mint the pending status dispatch token
+          permissions: '{"actions":"read","contents":"write"}'
+      - pwsh: |
+          $ErrorActionPreference = 'Stop'
+          . ./.azure-devops/OfficePullRequestDispatch.ps1
+          Send-OfficePullRequestResult -RunId $env:SOURCE_RUN_ID -RunAttempt $env:SOURCE_RUN_ATTEMPT `
+              -CommitState 'pending' -ApprovalState 'pending'
+        displayName: Dispatch the exact Build attempt
+        env:
+          GH_TOKEN: $(GitHubAppToken)
+          AUTOMATION_TOKEN: $(GitHubAppToken)
+          SOURCE_RUN_ID: $(runId)
+          SOURCE_RUN_ATTEMPT: $(runAttempt)
+
+  - job: GenerateChanges
+    displayName: Write only verified generated changes
+    pool:
+      name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+      os: linux
+      image: ubuntu-latest
+    dependsOn: [DiscoverPullRequests, PrepareChanges, ReportPending]
+    condition: and(succeeded(), eq(dependencies.PrepareChanges.outputs['prepare.HasChanges'], 'true'))
+    variables:
+      runId: $[ dependencies.DiscoverPullRequests.outputs['discover.runId'] ]
+      runAttempt: $[ dependencies.DiscoverPullRequests.outputs['discover.runAttempt'] ]
+      expectedTree: $[ dependencies.PrepareChanges.outputs['prepare.expectedTree'] ]
+    templateContext:
+      outputs:
+        - output: pipelineArtifact
+          targetPath: $(generatedRecord)
+          artifactName: pr-metrics-generated-$(provenanceSha)
+    steps:
+      - checkout: self
+        persistCredentials: false
+      - template: office-app-token-steps.yml
+        parameters:
+          displayName: Mint the generated commit writer
+          permissions: '{"actions":"read","contents":"write","pull_requests":"read"}'
+      - pwsh: |
+          $ErrorActionPreference = 'Stop'
+          . ./.azure-devops/OfficePullRequestPrepare.ps1
+          $work = Get-OfficePullRequestWork -RunId $env:SOURCE_RUN_ID -RunAttempt $env:SOURCE_RUN_ATTEMPT
+          if (-not $work.Applicable -or -not $work.HasChanges)
+          {
+              throw 'The verified Build or its generated patch is no longer applicable.'
+          }
+
+          $patch = [IO.Path]::GetTempFileName()
+          try
+          {
+              [IO.File]::WriteAllBytes($patch, $work.PatchBytes)
+              $producer = @{ BuildId = $env:BUILD_BUILDID; JobId = $env:SYSTEM_JOBID; Attempt = $env:SYSTEM_JOBATTEMPT }
+              $result = New-PullRequestGeneratedCommit -Context $work.Context -PatchPath $patch -OfficeProducer $producer `
+                  -OfficeProvenanceReader ${function:Get-OfficeGeneratedCommitProvenance} -ExpectedTreeSha $env:EXPECTED_TREE
+          }
+          finally
+          {
+              Remove-Item -LiteralPath $patch
+          }
+
+          if (-not (Test-AutomationSha -Value $result.GeneratedSha) -or -not (Test-Path -LiteralPath $result.ProvenancePath -PathType Leaf))
+          {
+              throw 'The generated commit did not produce the required Office provenance.'
+          }
+
+          Write-Host "##vso[task.setvariable variable=generatedSha;isOutput=true;isReadOnly=true]$($result.GeneratedSha)"
+          Write-Host "##vso[task.setvariable variable=provenanceSha;isReadOnly=true]$($result.GeneratedSha)"
+          Write-Host "##vso[task.setvariable variable=generatedRecord;isReadOnly=true]$($result.ProvenancePath)"
+        name: generate
+        displayName: Commit at the expected head and publish job-bound provenance
+        env:
+          GH_TOKEN: $(GitHubAppToken)
+          AUTOMATION_TOKEN: $(GitHubAppToken)
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+          SOURCE_RUN_ID: $(runId)
+          SOURCE_RUN_ATTEMPT: $(runAttempt)
+          EXPECTED_TREE: $(expectedTree)
+          RUNNER_TEMP: $(Agent.TempDirectory)
+
+  - job: ReviewDependabot
+    displayName: Review only the exact eligible PR commit
+    pool:
+      name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+      os: linux
+      image: ubuntu-latest
+    dependsOn:
+      [DiscoverPullRequests, PrepareChanges, ReportPending, GenerateChanges]
+    condition: >-
+      and(not(canceled()), eq(dependencies.PrepareChanges.result, 'Succeeded'),
+      eq(dependencies.ReportPending.result, 'Succeeded'),
+      in(dependencies.GenerateChanges.result, 'Succeeded', 'Skipped'))
+    variables:
+      runId: $[ dependencies.DiscoverPullRequests.outputs['discover.runId'] ]
+      runAttempt: $[ dependencies.DiscoverPullRequests.outputs['discover.runAttempt'] ]
+      generatedSha: $[ dependencies.GenerateChanges.outputs['generate.generatedSha'] ]
+      recoveredSha: $[ dependencies.PrepareChanges.outputs['prepare.recoveredSha'] ]
+    steps:
+      - checkout: self
+        persistCredentials: false
+      - template: office-app-token-steps.yml
+        parameters:
+          displayName: Mint the verified commit history reader
+          permissions: '{"actions":"read","contents":"read","pull_requests":"read"}'
+      - pwsh: |
+          $ErrorActionPreference = 'Stop'
+          . ./.azure-devops/OfficePullRequestPrepare.ps1
+          $sha = if (Test-AutomationSha -Value $env:GENERATED_SHA) { $env:GENERATED_SHA } else { "$env:RECOVERED_SHA" }
+          $context = Get-PullRequestAutomationContext -RunId $env:SOURCE_RUN_ID -RunAttempt $env:SOURCE_RUN_ATTEMPT -GeneratedSha $sha
+          $eligible = $false
+          if ($context.Applicable)
+          {
+              $result = Get-PullRequestApprovalEligibility -Context $context -OfficeProvenanceReader ${function:Get-OfficeGeneratedCommitProvenance}
+              $eligible = $result.Eligible
+              Write-Host $result.Reason
+          }
+          else
+          {
+              Write-Host $context.Reason
+          }
+
+          Write-Host "##vso[task.setvariable variable=eligible;isReadOnly=true]$($eligible.ToString().ToLowerInvariant())"
+        displayName: Verify complete signed commit history and its provenance
+        env:
+          GH_TOKEN: $(GitHubAppToken)
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+          SOURCE_RUN_ID: $(runId)
+          SOURCE_RUN_ATTEMPT: $(runAttempt)
+          GENERATED_SHA: $(generatedSha)
+          RECOVERED_SHA: $(recoveredSha)
+      - template: office-app-token-steps.yml
+        parameters:
+          displayName: Mint the exact-SHA review token
+          condition: and(succeeded(), eq(variables['eligible'], 'true'))
+          permissions: '{"actions":"read","contents":"read","pull_requests":"write"}'
+      - pwsh: |
+          $ErrorActionPreference = 'Stop'
+          . ./.azure-devops/OfficePullRequestPrepare.ps1
+          $sha = if (Test-AutomationSha -Value $env:GENERATED_SHA) { $env:GENERATED_SHA } else { "$env:RECOVERED_SHA" }
+          $context = Get-PullRequestAutomationContext -RunId $env:SOURCE_RUN_ID -RunAttempt $env:SOURCE_RUN_ATTEMPT -GeneratedSha $sha
+          if (-not $context.Applicable)
+          {
+              throw $context.Reason
+          }
+
+          $result = Submit-PullRequestApproval -Context $context -OfficeProvenanceReader ${function:Get-OfficeGeneratedCommitProvenance}
+          if (-not $result.Approved)
+          {
+              throw $result.Reason
+          }
+          Write-Host $result.Reason
+        condition: and(succeeded(), eq(variables['eligible'], 'true'))
+        displayName: Recheck and approve the validated commit SHA
+        env:
+          GH_TOKEN: $(GitHubAppToken)
+          AUTOMATION_TOKEN: $(GitHubAppToken)
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+          SOURCE_RUN_ID: $(runId)
+          SOURCE_RUN_ATTEMPT: $(runAttempt)
+          GENERATED_SHA: $(generatedSha)
+          RECOVERED_SHA: $(recoveredSha)
+
+  - job: ReportResult
+    displayName: Send terminal statuses and record completed PR work
+    pool:
+      name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+      os: linux
+      image: ubuntu-latest
+    dependsOn:
+      [
+        DiscoverPullRequests,
+        PrepareChanges,
+        ReportPending,
+        GenerateChanges,
+        ReviewDependabot,
+      ]
+    condition: >-
+      and(not(canceled()), eq(dependencies.DiscoverPullRequests.result, 'Succeeded'),
+      ne(dependencies.DiscoverPullRequests.outputs['discover.runId'], '0'))
+    variables:
+      runId: $[ dependencies.DiscoverPullRequests.outputs['discover.runId'] ]
+      runAttempt: $[ dependencies.DiscoverPullRequests.outputs['discover.runAttempt'] ]
+      applicable: $[ dependencies.PrepareChanges.outputs['prepare.Applicable'] ]
+      patchReady: $[ dependencies.PrepareChanges.outputs['prepare.PatchReady'] ]
+      hasChanges: $[ dependencies.PrepareChanges.outputs['prepare.HasChanges'] ]
+      prepareResult: $[ dependencies.PrepareChanges.result ]
+      generateResult: $[ dependencies.GenerateChanges.result ]
+      approvalResult: $[ dependencies.ReviewDependabot.result ]
+    steps:
+      - checkout: self
+        persistCredentials: false
+      - template: office-app-token-steps.yml
+        parameters:
+          displayName: Mint the terminal status dispatch token
+          condition: and(succeeded(), or(ne(variables['prepareResult'], 'Succeeded'), eq(variables['applicable'], 'true')))
+          permissions: '{"actions":"read","contents":"write"}'
+      - pwsh: |
+          $ErrorActionPreference = 'Stop'
+          . ./.azure-devops/OfficePullRequestDispatch.ps1
+          . ./.azure-devops/GitHubCompletedRun.ps1
+          if ($env:PREPARE_RESULT -ceq 'Succeeded' -and $env:APPLICABLE -ceq 'false')
+          {
+              Write-Host 'The Build attempt has no applicable Office PR work.'
+          }
+          else
+          {
+              $commitState = 'error'
+              $approvalState = 'error'
+              if ($env:PREPARE_RESULT -ceq 'Succeeded')
+              {
+                  $commitState = 'failure'
+                  if ($env:PATCH_READY -ceq 'true' -and
+                      (($env:HAS_CHANGES -ceq 'false' -and $env:GENERATE_RESULT -ceq 'Skipped') -or $env:GENERATE_RESULT -ceq 'Succeeded'))
+                  {
+                      $commitState = 'success'
+                  }
+                  if ($env:APPROVAL_RESULT -ceq 'Succeeded')
+                  {
+                      $approvalState = 'success'
+                  }
+              }
+
+              Send-OfficePullRequestResult -RunId $env:SOURCE_RUN_ID -RunAttempt $env:SOURCE_RUN_ATTEMPT `
+                  -CommitState $commitState -ApprovalState $approvalState
+              if ($env:PREPARE_RESULT -cne 'Succeeded' -or $env:APPROVAL_RESULT -cne 'Succeeded' -or
+                  ($env:HAS_CHANGES -ceq 'true' -and $env:GENERATE_RESULT -cne 'Succeeded'))
+              {
+                  throw 'The Build attempt has unfinished Office work and remains eligible for retry.'
+              }
+          }
+
+          Add-OfficeProcessedGitHubRun -Operation 'pr-automation' -RunId $env:SOURCE_RUN_ID -RunAttempt $env:SOURCE_RUN_ATTEMPT
+        displayName: Record verified handling only after the terminal dispatch
+        env:
+          GH_TOKEN: $(GitHubAppToken)
+          AUTOMATION_TOKEN: $(GitHubAppToken)
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+          SOURCE_RUN_ID: $(runId)
+          SOURCE_RUN_ATTEMPT: $(runAttempt)
+          APPLICABLE: $(applicable)
+          PATCH_READY: $(patchReady)
+          HAS_CHANGES: $(hasChanges)
+          PREPARE_RESULT: $(prepareResult)
+          GENERATE_RESULT: $(generateResult)
+          APPROVAL_RESULT: $(approvalResult)
+      - pwsh: |
+          $ErrorActionPreference = 'Stop'
+          . ./.azure-devops/GitHubCompletedRun.ps1
+          Add-OfficeProcessedGitHubRun -Operation 'pr-automation' -RunId $env:SOURCE_RUN_ID -RunAttempt $env:SOURCE_RUN_ATTEMPT -Retry
+        displayName: Record unfinished work for fair retry ordering
+        condition: failed()
+        env:
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+          SOURCE_RUN_ID: $(runId)
+          SOURCE_RUN_ATTEMPT: $(runAttempt)

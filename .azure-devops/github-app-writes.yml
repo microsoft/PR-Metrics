@@ -1,0 +1,554 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
+---
+trigger: none
+pr: none
+
+parameters:
+  - name: canaryArtifactId
+    type: string
+    default: "0"
+  - name: canaryRunId
+    type: string
+    default: "0"
+
+resources:
+  repositories:
+    - repository: OfficePipelineTemplates
+      type: git
+      name: 1ESPipelineTemplates/OfficePipelineTemplates
+      ref: refs/tags/release
+
+extends:
+  template: v1/Office.Official.PipelineTemplate.yml@OfficePipelineTemplates
+  parameters:
+    settings:
+      networkIsolationPolicy: Permissive,CFSClean,CFSClean2,CFSClean3
+    sdl:
+      sourceAnalysisPool:
+        name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+        os: windows
+        image: windows-latest
+    stages:
+      - stage: Commissioning
+        displayName: Verify GitHub App access and Office artifact provenance without GitHub writes
+        condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
+        jobs:
+          - job: CommissionAppAccess
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              os: linux
+              image: ubuntu-latest
+            steps:
+              - checkout: self
+                persistCredentials: false
+
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  if ($env:BUILD_REPOSITORY_NAME -cne 'microsoft/PR-Metrics' -or
+                      $env:CANARY_ARTIFACT_ID -cnotmatch '\A(0|[1-9][0-9]{0,17})\z' -or
+                      $env:CANARY_RUN_ID -cnotmatch '\A(0|[1-9][0-9]{0,17})\z' -or
+                      (($env:CANARY_ARTIFACT_ID -ceq '0') -ne ($env:CANARY_RUN_ID -ceq '0')))
+                  {
+                      throw 'Use both artifact and run IDs for an Actions read check, or omit both for a signing check.'
+                  }
+
+                  if ($env:CANARY_ARTIFACT_ID -cne '0')
+                  {
+                      Write-Host '##vso[task.setvariable variable=verifyArtifact;isReadOnly=true]true'
+                  }
+                displayName: Validate canary inputs
+                env:
+                  CANARY_ARTIFACT_ID: ${{ parameters.canaryArtifactId }}
+                  CANARY_RUN_ID: ${{ parameters.canaryRunId }}
+
+              - task: AzureCLI@3
+                displayName: Mint the repository read token
+                inputs:
+                  connectionType: azureRM
+                  azureSubscription: PR Metrics
+                  scriptType: pscore
+                  scriptLocation: scriptPath
+                  scriptPath: .github/actions/mint-github-app-token/New-GitHubAppToken.ps1
+                env:
+                  GITHUB_APP_PERMISSIONS: '{"contents":"read"}'
+
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN) -or $env:GH_TOKEN.StartsWith('$('))
+                  {
+                      throw 'The signing canary did not receive the GitHub App token.'
+                  }
+
+                  $id = gh api --hostname github.com repos/microsoft/PR-Metrics/contents/.github/release-version.json --jq '.type'
+                  if ($LASTEXITCODE -ne 0 -or $id -cne 'file')
+                  {
+                      throw 'The Office signing identity did not produce a usable repository read token.'
+                  }
+                displayName: Verify the Office token without Actions access
+                env:
+                  GH_TOKEN: $(GitHubAppToken)
+
+              - task: AzureCLI@3
+                displayName: Mint the artifact reader
+                condition: and(succeeded(), eq(variables['verifyArtifact'], 'true'))
+                inputs:
+                  connectionType: azureRM
+                  azureSubscription: PR Metrics
+                  scriptType: pscore
+                  scriptLocation: scriptPath
+                  scriptPath: .github/actions/mint-github-app-token/New-GitHubAppToken.ps1
+                env:
+                  GITHUB_APP_PERMISSIONS: '{"actions":"read"}'
+
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN) -or $env:GH_TOKEN.StartsWith('$('))
+                  {
+                      throw 'The canary did not receive the GitHub App token.'
+                  }
+
+                  . ./.azure-devops/GitHubArtifactRead.ps1
+                  Invoke-GitHubArtifactReadCanary -ArtifactId $env:CANARY_ARTIFACT_ID -RunId $env:CANARY_RUN_ID
+                displayName: Verify artifact download and digest
+                condition: and(succeeded(), eq(variables['verifyArtifact'], 'true'))
+                env:
+                  GH_TOKEN: $(GitHubAppToken)
+                  CANARY_ARTIFACT_ID: ${{ parameters.canaryArtifactId }}
+                  CANARY_RUN_ID: ${{ parameters.canaryRunId }}
+
+          - job: PublishOfficeProofCanary
+            displayName: Publish only a temporary Office provenance sample
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              os: linux
+              image: ubuntu-latest
+            templateContext:
+              outputs:
+                - output: pipelineArtifact
+                  targetPath: $(Build.ArtifactStagingDirectory)/provenance.json
+                  artifactName: office-provenance-canary
+            steps:
+              - checkout: none
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  @{
+                      schemaVersion = 1
+                      officeBuildId = [int] $env:BUILD_BUILDID
+                      officeJobId = ([guid] $env:SYSTEM_JOBID).ToString('D')
+                  } | ConvertTo-Json -Compress |
+                      Set-Content -LiteralPath (Join-Path -Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY -ChildPath 'provenance.json') -Encoding utf8NoBOM
+                displayName: Record only the current build and job IDs
+
+          - job: VerifyOfficeProofCanary
+            displayName: Verify actual Office provenance source and signed download
+            dependsOn: PublishOfficeProofCanary
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              os: linux
+              image: ubuntu-latest
+            steps:
+              - checkout: self
+                persistCredentials: false
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  . ./.azure-devops/OfficeGeneratedCommitProvenance.ps1
+                  Invoke-OfficeProvenanceCanary -BuildId $env:BUILD_BUILDID -DefinitionId $env:SYSTEM_DEFINITIONID
+                displayName: Verify the native ZIP using the same reader as approval
+                env:
+                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  . ./.azure-devops/GitHubCompletedRun.ps1
+                  Invoke-OfficeWorkRecordCanary
+                displayName: Verify that Office retains separate work records and accepts a repeated tag
+                env:
+                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+      - stage: PublishGitHubReleases
+        displayName: Process completed GitHub release artifacts
+        dependsOn: []
+        condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Schedule'))
+        lockBehavior: sequential
+        jobs:
+          - job: DiscoverReleases
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              os: linux
+              image: ubuntu-latest
+            steps:
+              - checkout: self
+                persistCredentials: false
+
+              - task: AzureCLI@3
+                displayName: Mint the completed run reader
+                inputs:
+                  connectionType: azureRM
+                  azureSubscription: PR Metrics
+                  scriptType: pscore
+                  scriptLocation: scriptPath
+                  scriptPath: .github/actions/mint-github-app-token/New-GitHubAppToken.ps1
+                env:
+                  GITHUB_APP_PERMISSIONS: '{"actions":"read","pull_requests":"read"}'
+
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  $start = [DateTimeOffset]::MinValue
+                  $culture = [cultureinfo]::InvariantCulture
+                  $style = [Globalization.DateTimeStyles]::AssumeUniversal
+                  if ($env:BUILD_REPOSITORY_NAME -cne 'microsoft/PR-Metrics' -or
+                      -not [DateTimeOffset]::TryParseExact($env:AUTOMATION_START_UTC, "yyyy-MM-dd'T'HH:mm:ss'Z'", $culture, $style, [ref] $start) -or
+                      $start -gt [DateTimeOffset]::UtcNow -or
+                      [string]::IsNullOrWhiteSpace($env:GH_TOKEN) -or $env:GH_TOKEN.StartsWith('$('))
+                  {
+                      throw 'The protected automation pipeline requires a configured UTC cutover time and an Actions reader.'
+                  }
+
+                  . ./.azure-devops/GitHubCiPinArchive.ps1
+                  . ./.azure-devops/GitHubCompletedRun.ps1
+                  . ./.github/workflow-scripts/GitHubCiPinProposal.ps1
+                  $processed = @(Get-OfficeProcessedGitHubRun -After $start -IncludeRetries)
+                  $ready = @{}
+                  $failedPins = @()
+                  foreach ($operation in @('github-release', 'ci-pins'))
+                  {
+                      $runs = @(Find-GitHubCompletedRun -Operation $operation -After $start -Processed $processed)
+                      $ready[$operation] = @(foreach ($run in $runs)
+                      {
+                          if ($run.HeadBranch -cne 'main')
+                          {
+                              continue
+                          }
+
+                          if ($run.Conclusion -ceq 'success')
+                          {
+                              $run
+                          }
+                          else
+                          {
+                              Write-Warning "GitHub $operation run $($run.RunId), attempt $($run.RunAttempt), finished with $($run.Conclusion)."
+                              if ($operation -ceq 'ci-pins' -and $run.Event -ceq 'repository_dispatch' -and $run.Conclusion -ceq 'failure')
+                              {
+                                  $failedPins += $run
+                              }
+                          }
+                      })
+                  }
+
+                  $matrix = ConvertTo-OfficeGitHubRunMatrix -Runs $ready['github-release'] -Limit 10 | ConvertTo-Json -Compress -Depth 3
+                  $next = Select-OfficeGitHubAttempt -Runs $ready['ci-pins'] -RetryTags $processed
+                  if ($null -eq $next)
+                  {
+                      foreach ($failed in (Select-OfficeGitHubAttempt -Runs $failedPins -RetryTags $processed -Limit 10))
+                      {
+                          # Count the probe even if receipt validation fails so the next poll can check newer attempts.
+                          Add-OfficeProcessedGitHubRun -Operation 'ci-pins' -RunId $failed.RunId -RunAttempt $failed.RunAttempt -Retry
+                          $receipt = Get-GitHubCiPinRunArtifact -RunId $failed.RunId -RunAttempt $failed.RunAttempt -RequestOnly
+                          if ($null -eq $receipt -or $receipt.RefreshNumber -ne 0)
+                          {
+                              continue
+                          }
+
+                          $number = $receipt.PullRequestNumber
+                          $pull = Get-GitHubProducerApi -Path "repos/microsoft/PR-Metrics/pulls/$number"
+                          if ((Test-GitHubCiPinReleasePullRequest -PullRequest $pull -Number $number) -and
+                              $pull['head']['sha'] -cne $receipt.ExpectedHeadSha)
+                          {
+                              $next = $failed
+                              break
+                          }
+                      }
+                  }
+
+                  $pinId = if ($null -ne $next) { $next.RunId } else { 0 }
+                  $pinAttempt = if ($null -ne $next) { $next.RunAttempt } else { 0 }
+                  Write-Host "##vso[task.setvariable variable=releaseMatrix;isOutput=true;isReadOnly=true]$matrix"
+                  Write-Host "##vso[task.setvariable variable=pinRunId;isOutput=true;isReadOnly=true]$pinId"
+                  Write-Host "##vso[task.setvariable variable=pinRunAttempt;isOutput=true;isReadOnly=true]$pinAttempt"
+                name: discover
+                displayName: Discover eligible release and pin attempts
+                env:
+                  AUTOMATION_START_UTC: $(AutomationStartUtc)
+                  GH_TOKEN: $(GitHubAppToken)
+                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+          - job: PublishRelease
+            dependsOn: DiscoverReleases
+            condition: and(succeeded(), ne(variables['runId'], '0'))
+            strategy:
+              matrix: $[ dependencies.DiscoverReleases.outputs['discover.releaseMatrix'] ]
+              maxParallel: 1
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              os: linux
+              image: ubuntu-latest
+            steps:
+              - template: github-release-publish-steps.yml
+                parameters:
+                  runId: $(runId)
+                  runAttempt: $(runAttempt)
+
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  . ./.azure-devops/GitHubCompletedRun.ps1
+                  Add-OfficeProcessedGitHubRun -Operation 'github-release' -RunId $env:RELEASE_RUN_ID -RunAttempt $env:RELEASE_RUN_ATTEMPT
+                displayName: Record verified publication
+                env:
+                  RELEASE_RUN_ID: $(runId)
+                  RELEASE_RUN_ATTEMPT: $(runAttempt)
+                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+          - job: VerifyPins
+            displayName: Validate the proposed CI pins without the signing token
+            dependsOn: DiscoverReleases
+            condition: and(succeeded(), ne(dependencies.DiscoverReleases.outputs['discover.pinRunId'], '0'))
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              os: linux
+              image: ubuntu-latest
+            variables:
+              pinRunId: $[ dependencies.DiscoverReleases.outputs['discover.pinRunId'] ]
+              pinRunAttempt: $[ dependencies.DiscoverReleases.outputs['discover.pinRunAttempt'] ]
+            templateContext:
+              outputs:
+                - output: pipelineArtifact
+                  targetPath: $(Build.ArtifactStagingDirectory)/ci-pin-handoff.json
+                  artifactName: ci-pin-handoff
+            steps:
+              - checkout: self
+                persistCredentials: false
+
+              - task: UsePythonVersion@0
+                inputs:
+                  versionSpec: "3.12"
+                  architecture: x64
+                displayName: Select the Python version for the pinned YAML parser
+
+              - bash: >-
+                  python -m pip install --require-hashes --no-deps --only-binary=:all: -r .azure-devops/ci-pin-requirements.txt
+                displayName: Install the digest-pinned YAML parser
+                env:
+                  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  $PSNativeCommandUseErrorActionPreference = $true
+                  $directory = Join-Path -Path $env:AGENT_TEMPDIRECTORY -ChildPath 'crane-v0.22.1'
+                  [void] [IO.Directory]::CreateDirectory($directory)
+                  $archive = Join-Path -Path $directory -ChildPath 'crane.tar.gz'
+                  Invoke-WebRequest -Uri 'https://github.com/google/go-containerregistry/releases/download/v0.22.1/go-containerregistry_Linux_x86_64.tar.gz' -OutFile $archive
+                  if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne
+                      '0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0')
+                  {
+                      throw 'The downloaded container pin resolver does not match the pinned release digest.'
+                  }
+                  & tar -xzf $archive -C $directory crane
+                  Write-Host "##vso[task.prependpath]$directory"
+                displayName: Install the digest-pinned container resolver
+
+              - task: AzureCLI@3
+                displayName: Mint the CI pin artifact read token
+                inputs:
+                  connectionType: azureRM
+                  azureSubscription: PR Metrics
+                  scriptType: pscore
+                  scriptLocation: scriptPath
+                  scriptPath: .github/actions/mint-github-app-token/New-GitHubAppToken.ps1
+                env:
+                  GITHUB_APP_PERMISSIONS: '{"actions":"read","contents":"read","pull_requests":"read"}'
+
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  if ($env:BUILD_REPOSITORY_NAME -cne 'microsoft/PR-Metrics' -or
+                      $env:PIN_RUN_ID -cnotmatch '\A[1-9][0-9]{0,17}\z' -or
+                      $env:PIN_RUN_ATTEMPT -cnotmatch '\A[1-9][0-9]{0,17}\z' -or
+                      [string]::IsNullOrWhiteSpace($env:GH_TOKEN) -or $env:GH_TOKEN.StartsWith('$('))
+                  {
+                      throw 'CI pin validation requires the protected repository, artifact reader, and exact run attempt.'
+                  }
+
+                  . ./.azure-devops/OfficeCiPinPrepare.ps1
+                  $package = Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json
+                  if ($package.engines.node -cnotmatch '\A>=([0-9]+\.[0-9]+\.[0-9]+)\z')
+                  {
+                      throw 'Protected main does not declare an exact Node.js runtime pin.'
+                  }
+
+                  $file = Join-Path -Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY -ChildPath 'ci-pin-handoff.json'
+                  $digest = Invoke-OfficeCiPinPrepare -RunId $env:PIN_RUN_ID -RunAttempt $env:PIN_RUN_ATTEMPT `
+                      -ProtectedSourceSha $env:BUILD_SOURCEVERSION -TrustedNodeVersion $Matches[1] -Destination $file
+                  Write-Host "##vso[task.setvariable variable=sha256;isOutput=true;isReadOnly=true]$digest"
+                name: prepare
+                displayName: Bind checked pins and independent generated files to the exact attempt
+                env:
+                  GH_TOKEN: $(GitHubAppToken)
+                  PIN_RUN_ID: $(pinRunId)
+                  PIN_RUN_ATTEMPT: $(pinRunAttempt)
+
+          - job: WritePins
+            displayName: Apply only the verified CI pin handoff
+            dependsOn: [DiscoverReleases, VerifyPins]
+            condition: and(succeeded(), ne(dependencies.DiscoverReleases.outputs['discover.pinRunId'], '0'))
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              os: linux
+              image: ubuntu-latest
+            variables:
+              pinRunId: $[ dependencies.DiscoverReleases.outputs['discover.pinRunId'] ]
+              pinRunAttempt: $[ dependencies.DiscoverReleases.outputs['discover.pinRunAttempt'] ]
+              pinSha256: $[ dependencies.VerifyPins.outputs['prepare.sha256'] ]
+            templateContext:
+              inputs:
+                - input: pipelineArtifact
+                  artifactName: ci-pin-handoff
+                  targetPath: $(Pipeline.Workspace)/ci-pin-handoff
+            steps:
+              - checkout: self
+                persistCredentials: false
+
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  . ./.azure-devops/OfficeCiPinHandoff.ps1
+                  $file = Join-Path -Path $env:PIPELINE_WORKSPACE -ChildPath 'ci-pin-handoff' -AdditionalChildPath 'ci-pin-handoff.json'
+                  $handoff = Read-OfficeCiPinHandoff -Path $file -Sha256 $env:PIN_SHA256 -RunId $env:PIN_RUN_ID -RunAttempt $env:PIN_RUN_ATTEMPT
+                  $write = ($handoff['disposition'] -ceq 'Validated').ToString().ToLowerInvariant()
+                  Write-Host "##vso[task.setvariable variable=writePins;isReadOnly=true]$write"
+                  if ($handoff['disposition'] -ceq 'Stale')
+                  {
+                      Write-Host '##vso[task.setvariable variable=refreshPins;isReadOnly=true]true'
+                  }
+                  elseif ($handoff['disposition'] -ceq 'NoProposal')
+                  {
+                      Write-Host '##vso[task.setvariable variable=pinHandled;isReadOnly=true]true'
+                  }
+                displayName: Verify the native artifact before minting the write token
+                env:
+                  PIN_RUN_ID: $(pinRunId)
+                  PIN_RUN_ATTEMPT: $(pinRunAttempt)
+                  PIN_SHA256: $(pinSha256)
+
+              - task: AzureCLI@3
+                displayName: Mint the CI pin commit token
+                condition: and(succeeded(), eq(variables['writePins'], 'true'))
+                inputs:
+                  connectionType: azureRM
+                  azureSubscription: PR Metrics
+                  scriptType: pscore
+                  scriptLocation: scriptPath
+                  scriptPath: .github/actions/mint-github-app-token/New-GitHubAppToken.ps1
+                env:
+                  GITHUB_APP_PERMISSIONS: '{"contents":"write","pull_requests":"read","workflows":"write"}'
+
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  . ./.azure-devops/OfficeCiPinHandoff.ps1
+                  . ./.azure-devops/GitHubCiPinWrite.ps1
+                  $file = Join-Path -Path $env:PIPELINE_WORKSPACE -ChildPath 'ci-pin-handoff' -AdditionalChildPath 'ci-pin-handoff.json'
+                  $handoff = Read-OfficeCiPinHandoff -Path $file -Sha256 $env:PIN_SHA256 -RunId $env:PIN_RUN_ID -RunAttempt $env:PIN_RUN_ATTEMPT
+                  $result = Invoke-GitHubCiPinWrite -PullRequestNumber $handoff['pullRequestNumber'] `
+                      -ExpectedHeadSha $handoff['expectedHeadSha'] -Additions $handoff['additions']
+                  switch -CaseSensitive ($result.Disposition)
+                  {
+                      'Stale' { Write-Host '##vso[task.setvariable variable=refreshPins;isReadOnly=true]true' }
+                      { $_ -cin @('NoChange', 'AlreadyPinned', 'AlreadyApplied', 'Published') }
+                      {
+                          Write-Host '##vso[task.setvariable variable=pinHandled;isReadOnly=true]true'
+                      }
+                      default { throw "Unexpected CI pin result '$($result.Disposition)'." }
+                  }
+                  Write-Host "CI pin result: $($result.Disposition) at $($result.CommitSha)."
+                displayName: Recheck the target and apply one signed expected-head commit
+                condition: and(succeeded(), eq(variables['writePins'], 'true'))
+                env:
+                  GH_TOKEN: $(GitHubAppToken)
+                  PIN_RUN_ID: $(pinRunId)
+                  PIN_RUN_ATTEMPT: $(pinRunAttempt)
+                  PIN_SHA256: $(pinSha256)
+
+              - task: AzureCLI@3
+                displayName: Mint the CI pin refresh dispatch token
+                condition: and(succeeded(), eq(variables['refreshPins'], 'true'))
+                inputs:
+                  connectionType: azureRM
+                  azureSubscription: PR Metrics
+                  scriptType: pscore
+                  scriptLocation: scriptPath
+                  scriptPath: .github/actions/mint-github-app-token/New-GitHubAppToken.ps1
+                env:
+                  GITHUB_APP_PERMISSIONS: '{"actions":"read","contents":"write","pull_requests":"read"}'
+
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  . ./.azure-devops/OfficeCiPinHandoff.ps1
+                  . ./.azure-devops/GitHubReleaseWrite.ps1
+                  $file = Join-Path -Path $env:PIPELINE_WORKSPACE -ChildPath 'ci-pin-handoff' -AdditionalChildPath 'ci-pin-handoff.json'
+                  $handoff = Read-OfficeCiPinHandoff -Path $file -Sha256 $env:PIN_SHA256 -RunId $env:PIN_RUN_ID -RunAttempt $env:PIN_RUN_ATTEMPT
+                  if ($handoff['disposition'] -cnotin @('Stale', 'Validated'))
+                  {
+                      throw 'Only an identified stale CI pin request can be refreshed.'
+                  }
+
+                  Send-GitHubReleasePinRequest -PullRequestNumber $handoff['pullRequestNumber'] `
+                      -StaleHeadSha $handoff['expectedHeadSha'] -RefreshNumber $handoff['refreshNumber'] `
+                      -SourceRunId $env:PIN_RUN_ID -SourceRunAttempt $env:PIN_RUN_ATTEMPT
+                  Write-Host '##vso[task.setvariable variable=pinHandled;isReadOnly=true]true'
+                displayName: Request one CI pin refresh for the current release head
+                condition: and(succeeded(), eq(variables['refreshPins'], 'true'))
+                env:
+                  GH_TOKEN: $(GitHubAppToken)
+                  PIN_RUN_ID: $(pinRunId)
+                  PIN_RUN_ATTEMPT: $(pinRunAttempt)
+                  PIN_SHA256: $(pinSha256)
+
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  if ($env:PIN_HANDLED -cne 'true')
+                  {
+                      throw 'The CI pin attempt has no verified result or refresh handoff.'
+                  }
+
+                  . ./.azure-devops/GitHubCompletedRun.ps1
+                  Add-OfficeProcessedGitHubRun -Operation 'ci-pins' -RunId $env:PIN_RUN_ID -RunAttempt $env:PIN_RUN_ATTEMPT
+                displayName: Record the verified CI pin attempt result
+                env:
+                  PIN_HANDLED: $(pinHandled)
+                  PIN_RUN_ID: $(pinRunId)
+                  PIN_RUN_ATTEMPT: $(pinRunAttempt)
+                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+          - job: RetryPins
+            displayName: Record unfinished pin work for fair retry ordering
+            dependsOn: [DiscoverReleases, VerifyPins, WritePins]
+            condition: >-
+              and(not(canceled()), ne(dependencies.DiscoverReleases.outputs['discover.pinRunId'], '0'),
+              or(eq(dependencies.VerifyPins.result, 'Failed'), eq(dependencies.WritePins.result, 'Failed')))
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              os: linux
+              image: ubuntu-latest
+            variables:
+              pinRunId: $[ dependencies.DiscoverReleases.outputs['discover.pinRunId'] ]
+              pinRunAttempt: $[ dependencies.DiscoverReleases.outputs['discover.pinRunAttempt'] ]
+            steps:
+              - checkout: self
+                persistCredentials: false
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  . ./.azure-devops/GitHubCompletedRun.ps1
+                  Add-OfficeProcessedGitHubRun -Operation 'ci-pins' -RunId $env:PIN_RUN_ID -RunAttempt $env:PIN_RUN_ATTEMPT -Retry
+                env:
+                  PIN_RUN_ID: $(pinRunId)
+                  PIN_RUN_ATTEMPT: $(pinRunAttempt)
+                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+      - stage: ProcessPullRequests
+        displayName: Process completed GitHub PR Builds
+        dependsOn: []
+        condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Schedule'))
+        lockBehavior: sequential
+        variables:
+          GITHUB_REPOSITORY: microsoft/PR-Metrics
+        jobs:
+          - template: github-pr-automation-jobs.yml

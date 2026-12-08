@@ -1,0 +1,89 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
+---
+parameters:
+  - name: runId
+    type: string
+  - name: runAttempt
+    type: string
+
+steps:
+  - checkout: self
+    persistCredentials: false
+
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      if ($env:BUILD_SOURCEBRANCH -cne 'refs/heads/main' -or
+          $env:BUILD_REPOSITORY_NAME -cne 'microsoft/PR-Metrics' -or
+          $env:RELEASE_RUN_ID -cnotmatch '\A[1-9][0-9]{0,17}\z' -or
+          $env:RELEASE_RUN_ATTEMPT -cnotmatch '\A[1-9][0-9]{0,17}\z')
+      {
+          throw 'GitHub publication requires the protected main pipeline and an exact run attempt.'
+      }
+
+      $toolDirectory = Join-Path -Path $env:AGENT_TEMPDIRECTORY -ChildPath 'cosign-v3.0.6'
+      [void] [IO.Directory]::CreateDirectory($toolDirectory)
+      $binary = Join-Path -Path $toolDirectory -ChildPath 'cosign'
+      Invoke-WebRequest -Uri 'https://github.com/sigstore/cosign/releases/download/v3.0.6/cosign-linux-amd64' -OutFile $binary
+      $hash = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant()
+      if ($hash -cne 'c956e5dfcac53d52bcf058360d579472f0c1d2d9b69f55209e256fe7783f4c74')
+      {
+          throw 'The downloaded Cosign executable does not match the pinned release digest.'
+      }
+
+      & chmod +x $binary
+      if ($LASTEXITCODE -ne 0)
+      {
+          throw 'Unable to set the verified Cosign executable permissions.'
+      }
+
+      Write-Host "##vso[task.prependpath]$toolDirectory"
+    displayName: Verify and install the pinned release verifier
+    env:
+      RELEASE_RUN_ID: ${{ parameters.runId }}
+      RELEASE_RUN_ATTEMPT: ${{ parameters.runAttempt }}
+
+  - task: AzureCLI@3
+    displayName: Mint the artifact reader
+    inputs:
+      connectionType: azureRM
+      azureSubscription: PR Metrics
+      scriptType: pscore
+      scriptLocation: scriptPath
+      scriptPath: .github/actions/mint-github-app-token/New-GitHubAppToken.ps1
+    env:
+      GITHUB_APP_PERMISSIONS: '{"actions":"read"}'
+
+  - pwsh: |
+      if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN) -or $env:GH_TOKEN.StartsWith('$('))
+      {
+          throw 'The GitHub artifact reader is missing.'
+      }
+      Write-Host "##vso[task.setvariable variable=GitHubArtifactReadToken;issecret=true;isReadOnly=true]$env:GH_TOKEN"
+    displayName: Keep the artifact reader separate from the publisher
+    env:
+      GH_TOKEN: $(GitHubAppToken)
+
+  - task: AzureCLI@3
+    displayName: Mint the release publisher
+    inputs:
+      connectionType: azureRM
+      azureSubscription: PR Metrics
+      scriptType: pscore
+      scriptLocation: scriptPath
+      scriptPath: .github/actions/mint-github-app-token/New-GitHubAppToken.ps1
+    env:
+      GITHUB_APP_PERMISSIONS: '{"contents":"write","discussions":"write"}'
+
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      . ./.azure-devops/GitHubReleasePublish.ps1
+      $releaseId = Invoke-GitHubSignedReleaseWork -RunId $env:RELEASE_RUN_ID -RunAttempt $env:RELEASE_RUN_ATTEMPT -WriteToken $env:RELEASE_WRITE_TOKEN
+      Write-Host "Published verified GitHub release $releaseId."
+    displayName: Verify and publish the exact GitHub-signed release files
+    env:
+      GH_TOKEN: $(GitHubArtifactReadToken)
+      RELEASE_WRITE_TOKEN: $(GitHubAppToken)
+      RELEASE_RUN_ID: ${{ parameters.runId }}
+      RELEASE_RUN_ATTEMPT: ${{ parameters.runAttempt }}

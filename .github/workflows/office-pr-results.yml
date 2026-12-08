@@ -1,0 +1,43 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
+---
+name: Office PR Results
+
+on:
+  repository_dispatch:
+    types: [pr-metrics-office-pr-result]
+
+permissions: {}
+
+jobs:
+  publish:
+    name: Publish verified PR automation results
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.event.repository.id == 309438703 &&
+      github.event.sender.id == 288118622 &&
+      github.event.sender.type == 'Bot'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: office-pr-result-${{ github.event.sender.id }}-${{ github.event.client_payload.sourceSha }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      statuses: write
+    steps:
+      - name: Check out the trusted status publisher
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Publish results to the original Build commit
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./.github/workflow-scripts/OfficePullRequestResult.ps1
+          $eventPayload = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json -AsHashtable
+          Publish-OfficePullRequestResult -EventPayload $eventPayload

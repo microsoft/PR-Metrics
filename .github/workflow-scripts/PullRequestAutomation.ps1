@@ -4,7 +4,7 @@
 param
 (
     [Parameter(Mandatory = $true)]
-    [ValidateSet('Prepare', 'Generate', 'Evaluate', 'Approve', 'Complete')]
+    [ValidateSet('Prepare', 'Generate', 'Evaluate', 'Approve', 'Complete', 'Library')]
     [string] $Mode
 )
 
@@ -183,7 +183,7 @@ function Get-AutomationSource
 
 function Get-PullRequestAutomationContext
 {
-    param ([long] $RunId, [int] $RunAttempt, [string] $GeneratedSha = '')
+    param ([long] $RunId, [int] $RunAttempt, [string] $GeneratedSha = '', [scriptblock] $OfficeRecoveryReader)
 
     $source = Get-AutomationSource -RunId $RunId -RunAttempt $RunAttempt
     if (-not $source.Valid)
@@ -237,16 +237,16 @@ function Get-PullRequestAutomationContext
 
     $pr = Invoke-GitHubApi -Path "repos/$env:GITHUB_REPOSITORY/pulls/$($matchingPullRequests[0].number)"
     if ($pr.state -cne 'open' -or $pr.base.ref -cne 'main' -or
-        $pr.base.repo.id -ne $source.Repository.id -or $pr.head.repo.id -ne $source.Repository.id -or
-        $pr.head.ref -cne $source.Run.head_branch -or $pr.head.ref -ceq 'main' -or
-        ($pr.head.sha -cne $source.Run.head_sha -and ($GeneratedSha -eq '' -or $pr.head.sha -cne $GeneratedSha)))
+        $pr.base.repo.id -ne $source.Repository.id -or         $pr.head.repo.id -ne $source.Repository.id -or
+        $pr.head.ref -cne $source.Run.head_branch -or $pr.head.ref -ceq 'main')
     {
         return [pscustomobject]@{ Applicable = $false; Reason = 'Pull request changed or is not eligible for same-repository automation.' }
     }
 
-    return [pscustomobject]@{
+    $context = [pscustomobject]@{
         Applicable = $true; Reason = 'Validated source run and current pull request.'
         Repository = $source.Repository; Run = $source.Run; PullRequest = $pr
+        RecoveredSha = ''
         Producer = if ($producer.Count -eq 1)
         {
             $producer[0]
@@ -258,6 +258,23 @@ function Get-PullRequestAutomationContext
         ProducerAttempt = $producerAttempt
         PatchReady = $producer.Count -eq 1 -and $producer[0].conclusion -ceq 'success'
     }
+
+    if ($pr.head.sha -cne $source.Run.head_sha -and ($GeneratedSha -eq '' -or $pr.head.sha -cne $GeneratedSha))
+    {
+        if ($null -ne $OfficeRecoveryReader -and $context.PatchReady)
+        {
+            $recovered = & $OfficeRecoveryReader -Context $context
+            if ((Test-AutomationSha -Value $recovered) -and $recovered -ceq $pr.head.sha)
+            {
+                $context.RecoveredSha = $recovered
+                return $context
+            }
+        }
+
+        return [pscustomobject]@{ Applicable = $false; Reason = 'Pull request changed or is not eligible for same-repository automation.' }
+    }
+
+    return $context
 }
 
 function Assert-AutomationHead
@@ -356,7 +373,14 @@ function Get-GeneratedFileChange
             }
         }
 
-        return [pscustomobject]@{ Additions = $additions.ToArray(); Deletions = $deletions.ToArray(); Paths = $paths.ToArray() }
+        $tree = Invoke-AutomationProcess -File 'git' -Directory $RepositoryDirectory -Environment $environment -Arguments ($gitOptions + @('write-tree'))
+        $treeSha = [Text.Encoding]::ASCII.GetString($tree).Trim()
+        if (-not (Test-AutomationSha -Value $treeSha))
+        {
+            throw 'Git did not return an exact generated tree SHA.'
+        }
+
+        return [pscustomobject]@{ Additions = $additions.ToArray(); Deletions = $deletions.ToArray(); Paths = $paths.ToArray(); TreeSha = $treeSha }
     }
     finally
     {
@@ -370,11 +394,38 @@ function Get-GeneratedFileChange
     }
 }
 
+function Get-PullRequestGeneratedChangeSet
+{
+    param([string] $SourceSha, [string] $PatchPath)
+
+    $temporary = [IO.Directory]::CreateTempSubdirectory('pr-metrics-index-')
+    try
+    {
+        $null = Invoke-AutomationProcess -File 'git' -Arguments @('init', '--bare', '--quiet') -Directory $temporary.FullName
+        $null = Invoke-AutomationProcess -File 'git' -Arguments @(
+            "--git-dir=$($temporary.FullName)", '-c', 'credential.helper=', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.file.allow=never',
+            'fetch', '--no-tags', '--depth=1', "https://github.com/$env:GITHUB_REPOSITORY.git", $SourceSha
+        ) -Directory $temporary.FullName
+        return Get-GeneratedFileChange -RepositoryDirectory $temporary.FullName -SourceSha $SourceSha -PatchPath $PatchPath
+    }
+    finally
+    {
+        Remove-Item -LiteralPath $temporary.FullName -Recurse -Force
+    }
+}
+
 function New-PullRequestGeneratedCommit
 {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'CI writes use explicit origin and head guards.')]
     [CmdletBinding()]
-    param ([object] $Context, [string] $PatchPath)
+    param
+    (
+        [object] $Context,
+        [string] $PatchPath,
+        [System.Collections.IDictionary] $OfficeProducer,
+        [scriptblock] $OfficeProvenanceReader,
+        [string] $ExpectedTreeSha
+    )
 
     if (-not $Context.PatchReady)
     {
@@ -387,26 +438,41 @@ function New-PullRequestGeneratedCommit
         return [pscustomobject]@{ GeneratedSha = ''; ProvenancePath = '' }
     }
 
-    if (-not (Test-AutomationId -Value $env:GITHUB_RUN_ID) -or -not (Test-AutomationId -Value $env:GITHUB_RUN_ATTEMPT))
+    if ($null -ne $OfficeProducer)
+    {
+        $jobId = [guid]::Empty
+        $officeBuild = 0
+        $officeAttempt = 0
+        $style = [Globalization.NumberStyles]::None
+        $culture = [cultureinfo]::InvariantCulture
+        if ($OfficeProducer.Count -ne 3 -or -not [int]::TryParse($OfficeProducer['BuildId'], $style, $culture, [ref] $officeBuild) -or
+            -not [int]::TryParse($OfficeProducer['Attempt'], $style, $culture, [ref] $officeAttempt) -or $officeBuild -le 0 -or $officeAttempt -le 0 -or
+            -not [guid]::TryParseExact($OfficeProducer['JobId'], 'D', [ref] $jobId) -or $jobId -eq [guid]::Empty)
+        {
+            throw 'Generated commits require an authenticated Office build and job attempt.'
+        }
+
+        if (-not (Test-AutomationSha -Value $ExpectedTreeSha))
+        {
+            throw 'An Office generated commit requires a prior verified tree.'
+        }
+
+        $messageBody = "PR-Metrics-Office-Build: $officeBuild"
+    }
+    elseif (-not (Test-AutomationId -Value $env:GITHUB_RUN_ID) -or -not (Test-AutomationId -Value $env:GITHUB_RUN_ATTEMPT))
     {
         throw 'Generated commits require a valid controller run and attempt.'
     }
-
-    $eligibility = Get-PullRequestApprovalEligibility -Context $Context
-    $temporary = Join-Path -Path $env:RUNNER_TEMP -ChildPath "pr-metrics-index-$([Guid]::NewGuid().ToString('N'))"
-    $null = New-Item -ItemType Directory -Path $temporary
-    try
+    else
     {
-        $null = Invoke-AutomationProcess -File 'git' -Arguments @('init', '--bare', '--quiet') -Directory $temporary
-        $null = Invoke-AutomationProcess -File 'git' -Arguments @(
-            "--git-dir=$temporary", '-c', 'credential.helper=', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.file.allow=never',
-            'fetch', '--no-tags', '--depth=1', "https://github.com/$env:GITHUB_REPOSITORY.git", $Context.Run.head_sha
-        ) -Directory $temporary
-        $changes = Get-GeneratedFileChange -RepositoryDirectory $temporary -SourceSha $Context.Run.head_sha -PatchPath $PatchPath
+        $messageBody = "PR-Metrics-Automation-Run: $env:GITHUB_RUN_ID`nPR-Metrics-Automation-Attempt: $env:GITHUB_RUN_ATTEMPT"
     }
-    finally
+
+    $eligibility = Get-PullRequestApprovalEligibility -Context $Context -OfficeProvenanceReader $OfficeProvenanceReader
+    $changes = Get-PullRequestGeneratedChangeSet -SourceSha $Context.Run.head_sha -PatchPath $PatchPath
+    if ($null -ne $OfficeProducer -and $changes.TreeSha -cne $ExpectedTreeSha)
     {
-        Remove-Item -LiteralPath $temporary -Recurse -Force
+        throw 'The verified intent does not match the generated change tree.'
     }
 
     if ($changes.Paths.Count -eq 0)
@@ -423,7 +489,7 @@ function New-PullRequestGeneratedCommit
                 expectedHeadOid = $Context.Run.head_sha
                 message         = @{
                     headline = 'chore: fix linting, update dist folder'
-                    body     = "PR-Metrics-Automation-Run: $env:GITHUB_RUN_ID`nPR-Metrics-Automation-Attempt: $env:GITHUB_RUN_ATTEMPT"
+                    body     = $messageBody
                 }
                 fileChanges     = @{ additions = @($changes.Additions); deletions = @($changes.Deletions) }
             }
@@ -450,12 +516,30 @@ function New-PullRequestGeneratedCommit
         throw 'Generated commit signature, App identity, or parent failed validation.'
     }
 
+    if ($null -ne $OfficeProducer -and ($commit.commit.tree.sha -cne $ExpectedTreeSha -or
+            $commit.commit.message -cnotmatch "\Achore: fix linting, update dist folder\r?\n\r?\nPR-Metrics-Office-Build: $officeBuild\z"))
+    {
+        throw 'The generated Office commit tree or run reference failed read-back verification.'
+    }
+
     $record = @{
-        schemaVersion = 1; repositoryId = $Context.Repository.id; pullRequestNumber = $Context.PullRequest.number
+        repositoryId = $Context.Repository.id; pullRequestNumber = $Context.PullRequest.number
         parentSha = $Context.Run.head_sha; generatedSha = $sha
         sourceRunId = $Context.Run.id; sourceRunAttempt = $Context.Run.run_attempt
-        automationRunId = [long] $env:GITHUB_RUN_ID; automationRunAttempt = [int] $env:GITHUB_RUN_ATTEMPT
         dependabotEligible = $eligibility.Eligible -and (Test-GeneratedApprovalPath -Paths $changes.Paths)
+    }
+    if ($null -ne $OfficeProducer)
+    {
+        $record.schemaVersion = 2
+        $record.officeBuildId = $officeBuild
+        $record.officeJobId = $jobId.ToString('D')
+        $record.officeJobAttempt = $officeAttempt
+    }
+    else
+    {
+        $record.schemaVersion = 1
+        $record.automationRunId = [long] $env:GITHUB_RUN_ID
+        $record.automationRunAttempt = [int] $env:GITHUB_RUN_ATTEMPT
     }
 
     $recordDirectory = Join-Path -Path $env:RUNNER_TEMP -ChildPath "pr-metrics-generated-$sha"
@@ -467,7 +551,7 @@ function New-PullRequestGeneratedCommit
 
 function Get-PullRequestApprovalEligibility
 {
-    param ([object] $Context)
+    param ([object] $Context, [scriptblock] $OfficeProvenanceReader)
 
     $commitSha = $Context.PullRequest.head.sha
     $pr = Assert-AutomationHead -Context $Context
@@ -508,7 +592,7 @@ function Get-PullRequestApprovalEligibility
         {
             return $denied
         }
-        $proof = Get-GeneratedCommitProvenance -Context $Context -Commit $commit
+        $proof = Get-GeneratedCommitProvenance -Context $Context -Commit $commit -OfficeProvenanceReader $OfficeProvenanceReader
         if (-not $proof.Eligible)
         {
             return $denied
@@ -560,7 +644,22 @@ function Get-AutomationArtifact
     {
         throw 'Artifact does not belong to the validated producer attempt.'
     }
+
+    if (-not (Test-AutomationId -Value $artifact.id) -or
+        ($artifact.size_in_bytes -isnot [long] -and $artifact.size_in_bytes -isnot [int]) -or
+        $artifact.size_in_bytes -le 0 -or $artifact.size_in_bytes -gt ($MaximumBytes + 1MB) -or
+        $artifact.digest -cnotmatch '\Asha256:[0-9a-f]{64}\z')
+    {
+        throw 'Automation artifact has invalid metadata or exceeds its allowed size.'
+    }
+
     $bytes = Invoke-AutomationProcess -File 'gh' -Arguments @('api', "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($artifact.id)/zip")
+    $digest = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+    if ($bytes.Length -ne $artifact.size_in_bytes -or "sha256:$digest" -cne $artifact.digest)
+    {
+        throw 'Automation artifact ZIP does not match the advertised size and digest.'
+    }
+
     $stream = [System.IO.MemoryStream]::new($bytes, $false)
     $zip = [System.IO.Compression.ZipArchive]::new($stream)
     try
@@ -570,17 +669,21 @@ function Get-AutomationArtifact
         {
             throw 'Artifact must contain exactly the expected regular data file within the size limit.'
         }
+        $output = [byte[]]::new([int] $zip.Entries[0].Length)
         $entry = $zip.Entries[0].Open()
-        $output = [System.IO.MemoryStream]::new()
         try
         {
-            $entry.CopyTo($output)
-            return [pscustomobject]@{ Available = $true; Bytes = $output.ToArray() }
+            $entry.ReadExactly($output)
+            if ($entry.ReadByte() -ne -1)
+            {
+                throw 'Automation artifact entry does not match its ZIP directory length.'
+            }
+
+            return [pscustomobject]@{ Available = $true; Bytes = $output }
         }
         finally
         {
             $entry.Dispose()
-            $output.Dispose()
         }
     }
     finally
@@ -590,13 +693,47 @@ function Get-AutomationArtifact
     }
 }
 
+function Get-PullRequestGeneratedPatch
+{
+    param([Parameter(Mandatory)] [object] $Context)
+
+    if (-not $Context.Applicable -or -not $Context.PatchReady)
+    {
+        throw 'A validated Build context and successful patch producer are required.'
+    }
+
+    $artifact = Get-AutomationArtifact -RunId $Context.Run.id -Name "generated-changes-v2-$($Context.ProducerAttempt)" `
+        -HeadSha $Context.Run.head_sha -StartedAt $Context.Producer.started_at -CompletedAt $Context.Producer.completed_at `
+        -EntryName 'generated-changes.patch'
+    if (-not $artifact.Available)
+    {
+        throw $artifact.Reason
+    }
+
+    return , $artifact.Bytes
+}
+
 function Get-GeneratedCommitProvenance
 {
-    param ([object] $Context, [object] $Commit)
+    param ([object] $Context, [object] $Commit, [scriptblock] $OfficeProvenanceReader)
 
     $denied = [pscustomobject]@{ Eligible = $false }
     $runHints = [regex]::Matches($Commit.commit.message, '(?m)^PR-Metrics-Automation-Run: ([1-9][0-9]*)\r?$')
     $attemptHints = [regex]::Matches($Commit.commit.message, '(?m)^PR-Metrics-Automation-Attempt: ([1-9][0-9]*)\r?$')
+    $officeHints = [regex]::Matches($Commit.commit.message, '(?m)^PR-Metrics-Office-Build:[^\r\n]*\r?$')
+    if ($officeHints.Count -ne 0)
+    {
+        $officeBuild = 0
+        if ($officeHints.Count -ne 1 -or $runHints.Count -ne 0 -or $attemptHints.Count -ne 0 -or $null -eq $OfficeProvenanceReader -or
+            $officeHints[0].Value -cnotmatch '\APR-Metrics-Office-Build: ([1-9][0-9]{0,9})\r?\z' -or
+            -not [int]::TryParse($Matches[1], [Globalization.NumberStyles]::None, [cultureinfo]::InvariantCulture, [ref] $officeBuild))
+        {
+            return $denied
+        }
+
+        return & $OfficeProvenanceReader -BuildId $officeBuild -Context $Context -Commit $Commit
+    }
+
     if ($runHints.Count -ne 1 -or $attemptHints.Count -ne 1 -or
         -not (Test-AutomationId -Value $runHints[0].Groups[1].Value) -or
         -not (Test-AutomationId -Value $attemptHints[0].Groups[1].Value))
@@ -648,10 +785,10 @@ function Get-GeneratedCommitProvenance
 
 function Submit-PullRequestApproval
 {
-    param ([object] $Context)
+    param ([object] $Context, [scriptblock] $OfficeProvenanceReader)
 
     $commitSha = $Context.PullRequest.head.sha
-    $eligibility = Get-PullRequestApprovalEligibility -Context $Context
+    $eligibility = Get-PullRequestApprovalEligibility -Context $Context -OfficeProvenanceReader $OfficeProvenanceReader
     if (-not $eligibility.Eligible)
     {
         return [pscustomobject]@{ Approved = $false; Reason = $eligibility.Reason }
@@ -718,6 +855,11 @@ function Write-AutomationOutput
         throw 'Invalid automation output.'
     }
     "$Name=$Value" | Out-File -LiteralPath $env:GITHUB_OUTPUT -Append -Encoding utf8NoBOM
+}
+
+if ($Mode -ceq 'Library')
+{
+    return
 }
 
 if (-not (Test-AutomationId -Value $env:SOURCE_RUN_ID) -or -not (Test-AutomationId -Value $env:SOURCE_RUN_ATTEMPT))
@@ -808,18 +950,12 @@ if ($Mode -ceq 'Prepare')
         return
     }
 
-    $artifact = Get-AutomationArtifact -RunId $runId -Name "generated-changes-v2-$($context.ProducerAttempt)" -HeadSha $context.Run.head_sha `
-        -StartedAt $context.Producer.started_at -CompletedAt $context.Producer.completed_at -EntryName 'generated-changes.patch'
-    if (-not $artifact.Available)
-    {
-        throw $artifact.Reason
-    }
-
+    $patch = Get-PullRequestGeneratedPatch -Context $context
     $directory = Join-Path -Path $env:RUNNER_TEMP -ChildPath 'pr-metrics-patch'
     $null = New-Item -ItemType Directory -Path $directory -Force
-    [System.IO.File]::WriteAllBytes((Join-Path -Path $directory -ChildPath 'generated-changes.patch'), $artifact.Bytes)
+    [System.IO.File]::WriteAllBytes((Join-Path -Path $directory -ChildPath 'generated-changes.patch'), $patch)
     Write-AutomationOutput -Name 'patch-ready' -Value 'true'
-    Write-AutomationOutput -Name 'has-changes' -Value ($artifact.Bytes.Length -ne 0).ToString().ToLowerInvariant()
+    Write-AutomationOutput -Name 'has-changes' -Value ($patch.Length -ne 0).ToString().ToLowerInvariant()
     return
 }
 

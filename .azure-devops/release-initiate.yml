@@ -1,0 +1,108 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
+---
+trigger: none
+pr: none
+
+resources:
+  repositories:
+    - repository: OfficePipelineTemplates
+      type: git
+      name: 1ESPipelineTemplates/OfficePipelineTemplates
+      ref: refs/tags/release
+
+extends:
+  template: v1/Office.Official.PipelineTemplate.yml@OfficePipelineTemplates
+  parameters:
+    settings:
+      networkIsolationPolicy: Permissive,CFSClean,CFSClean2,CFSClean3
+    sdl:
+      sourceAnalysisPool:
+        name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+        os: windows
+        image: windows-latest
+    stages:
+      - stage: InitiateRelease
+        displayName: Initiate release from main
+        condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
+        jobs:
+          - job: Prepare
+            displayName: Update dependencies and versions
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              os: linux
+              image: ubuntu-latest
+            templateContext:
+              outputs:
+                - output: pipelineArtifact
+                  targetPath: $(Build.ArtifactStagingDirectory)/release-payload.zip
+                  artifactName: release-payload
+            steps:
+              - checkout: self
+                persistCredentials: false
+
+              - task: UseNode@1
+                inputs:
+                  versionSource: spec
+                  version: 24.18.1
+
+              - bash: npm ci && npm run update:versions && npm run update:dependencies
+                displayName: Update npm dependencies
+
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  . ./.github/workflow-scripts/GitHubReleaseWritePayload.ps1
+                  $release = Get-Content -LiteralPath '.github/release-version.json' -Raw | ConvertFrom-Json
+                  $version = '{0}.{1}.{2}' -f $release.major, $release.minor, $release.patch
+                  ./.github/workflow-scripts/Update-Version.ps1 -Major $release.major -Minor $release.minor -Patch $release.patch
+                  Set-Content -LiteralPath '.github/release-publish-trigger.txt' -Value $version
+                  $staging = Join-Path -Path $env:AGENT_TEMPDIRECTORY -ChildPath 'release-payload'
+                  New-GitHubReleaseWritePayload -RepositoryDirectory $env:BUILD_SOURCESDIRECTORY -DestinationDirectory $staging -Version $version
+                  $archive = Join-Path -Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY -ChildPath 'release-payload.zip'
+                  [System.IO.Compression.ZipFile]::CreateFromDirectory($staging, $archive)
+                  $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+                  Write-Host "##vso[task.setvariable variable=sha256;isOutput=true;isReadOnly=true]$digest"
+                name: payload
+                displayName: Stage the allowed release files
+
+          - job: Write
+            displayName: Create release PR and start CI pin refresh
+            dependsOn: Prepare
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              os: linux
+              image: ubuntu-latest
+            variables:
+              payloadSha256: $[ dependencies.Prepare.outputs['payload.sha256'] ]
+            templateContext:
+              inputs:
+                - input: pipelineArtifact
+                  artifactName: release-payload
+                  targetPath: $(Pipeline.Workspace)/release-payload
+            steps:
+              - checkout: self
+                persistCredentials: false
+
+              - task: AzureCLI@3
+                displayName: Mint the release PR token
+                inputs:
+                  connectionType: azureRM
+                  azureSubscription: PR Metrics
+                  scriptType: pscore
+                  scriptLocation: scriptPath
+                  scriptPath: .github/actions/mint-github-app-token/New-GitHubAppToken.ps1
+                env:
+                  GITHUB_APP_PERMISSIONS: '{"contents":"write","pull_requests":"write"}'
+
+              - pwsh: |
+                  $ErrorActionPreference = 'Stop'
+                  . ./.azure-devops/GitHubReleaseWrite.ps1
+                  $archive = Join-Path -Path $env:PIPELINE_WORKSPACE -ChildPath 'release-payload' -AdditionalChildPath 'release-payload.zip'
+                  $number = Invoke-GitHubReleasePrWrite -SourceSha $env:BUILD_SOURCEVERSION -ArtifactSha256 $env:PAYLOAD_SHA256 -ArchivePath $archive
+                  Write-Host "Release PR: https://github.com/microsoft/PR-Metrics/pull/$number"
+                  Send-GitHubReleasePinRequest -PullRequestNumber $number
+                displayName: Open and label the signed release PR, then notify GitHub
+                env:
+                  GH_TOKEN: $(GitHubAppToken)
+                  PAYLOAD_SHA256: $(payloadSha256)

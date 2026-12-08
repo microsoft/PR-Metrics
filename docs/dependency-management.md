@@ -39,9 +39,7 @@ proxy. The proxy fronts and serves packages from the public npm ecosystem, so
 `npm install` and `npm ci` behave the same as they would against npmjs.org.
 
 Active pipeline npm restores do not directly configure `registry.npmjs.org`
-either. The GitHub Actions workflows (`build.yml`, `release-initiate.yml`, and
-`release-publish.yml`) run `npm ci` using the checked-in proxy configuration as
-is, while the [Azure Pipelines build and release templates][azuredevopstemplate]
+either. GitHub Actions (`build.yml` and `release-publish.yml`) and the [Office release initiation pipeline][releaseinitiate] run `npm ci` using the checked-in proxy configuration. The [Azure Pipelines build and Marketplace release templates][azuredevopstemplate]
 overwrite the working `.npmrc` at runtime to point at an explicit Office npm
 feed (`https://pkgs.dev.azure.com/office/_packaging/Office/npm/registry/`)
 instead of the proxy. All communication with the proxy and the Office feed uses
@@ -72,8 +70,7 @@ Dependencies are updated through these processes:
   (see [`dependabot.yml`][dependabot]).
 - **npm dependencies**: Scheduled Dependabot version updates are not configured
   for npm in this repository. Instead, routine npm version updates occur during
-  the release process, where the [`release-initiate.yml`][releaseinitiate]
-  workflow runs [npm-check-updates][npmcheckupdates]
+  the release process. The [Office release initiation pipeline][releaseinitiate] runs [npm-check-updates][npmcheckupdates]
   (`ncu -u --peer --reject @types/node`) to update direct dependencies toward
   the latest available versions, subject to peer-dependency filtering and the
   explicit `@types/node` exclusion, and then `npm update` to refresh transitive
@@ -86,10 +83,7 @@ Dependencies are updated through these processes:
 
 ### CI Dependency Refresh
 
-The [Update CI Dependencies agentic workflow][updatecidependencies] runs after a
-successful `Release – Initiate` run on `main`, after the npm dependency commits
-are complete. It updates action pins and supported Azure DevOps task major
-versions on the existing release pull request. It also checks Node.js runtime
+The [Office release initiation pipeline][releaseinitiate] starts the [Update CI Dependencies agentic workflow][updatecidependencies] after it creates the signed release pull request on `main`. The agent proposes updates to action pins and supported Azure DevOps task major versions. It also checks Node.js runtime
 consistency without upgrading the runtime. Its file allowlist includes the
 current PR automation workflow and `.azure-devops` pipelines.
 
@@ -109,9 +103,7 @@ changes. To retry it, run the workflow from `main`:
 gh workflow run update-ci-dependencies.lock.yml --ref main
 ```
 
-The agent has read-only repository access and no production signing access. The
-trusted safe-output job uses the `production` environment and the existing Azure
-OIDC/Key Vault signing action.
+The agent has read-only repository access and no production signing access. Office validates the exported patch and applies it with the GitHub App only if the release pull request still has the expected head.
 
 ### Agentic Workflow Compilation
 
@@ -175,7 +167,7 @@ schema and action pins instead.
 [octokit]: https://github.com/octokit
 [packagejson]: https://github.com/microsoft/PR-Metrics/blob/main/package.json
 [packagelockjson]: https://github.com/microsoft/PR-Metrics/blob/main/package-lock.json
-[releaseinitiate]: https://github.com/microsoft/PR-Metrics/blob/main/.github/workflows/release-initiate.yml
+[releaseinitiate]: https://github.com/microsoft/PR-Metrics/blob/main/.azure-devops/release-initiate.yml
 [srctasknpmrc]: https://github.com/microsoft/PR-Metrics/blob/main/src/task/.npmrc
 [superlinter]: https://github.com/super-linter/super-linter
 [typescript]: https://www.typescriptlang.org/

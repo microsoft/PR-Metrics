@@ -37,7 +37,7 @@ Before any release, the following SCA requirements must be satisfied:
 1. No unresolved Dependabot alerts of critical or high severity exist in the
    repository.
 1. All npm dependencies have been updated to their latest compatible versions
-   via the [`release-initiate.yml`][releaseinitiate] workflow.
+   through the [Office release initiation pipeline][releaseinitiate].
 1. Component Governance detection in the Azure DevOps pipeline has completed
    without blocking findings.
 1. Any findings that are assessed as non-exploitable in the context of PR
@@ -140,4 +140,4 @@ and assessed.
 [githubsecurityadvisories]: https://github.com/microsoft/PR-Metrics/security/advisories
 [gitleakstoml]: https://github.com/microsoft/PR-Metrics/blob/main/.github/linters/gitleaks.toml
 [policheck]: https://eng.ms/docs/security-compliance-identity-and-management-scim/security/policheck
-[releaseinitiate]: https://github.com/microsoft/PR-Metrics/blob/main/.github/workflows/release-initiate.yml
+[releaseinitiate]: https://github.com/microsoft/PR-Metrics/blob/main/.azure-devops/release-initiate.yml
