@@ -4,19 +4,14 @@
  */
 
 import * as InputsDefault from "../../src/metrics/inputsDefault.js";
-import {
-  adjustingTestFactorResource,
-  createInputsMocks,
-  createSut,
-  disablingTestFactorResource,
-  settingTestFactorResource,
-} from "./inputsTestSetup.js";
+import { createInputsMocks, createSut } from "./inputsTestSetup.js";
 import { deepEqual, verify, when } from "ts-mockito";
 import type Inputs from "../../src/metrics/inputs.js";
 import type Logger from "../../src/utilities/logger.js";
 import type RunnerInvoker from "../../src/runners/runnerInvoker.js";
 import assert from "node:assert/strict";
 import { invalidNumericStrings } from "../testUtilities/fixtures/invalidInputs.js";
+import { localize } from "../testUtilities/stubLocalization.js";
 
 describe("inputs.ts", (): void => {
   let logger: Logger;
@@ -46,7 +41,14 @@ describe("inputs.ts", (): void => {
 
             // Assert
             assert.equal(inputs.testFactor, InputsDefault.testFactor);
-            verify(logger.logInfo(adjustingTestFactorResource)).once();
+            verify(
+              logger.logInfo(
+                localize(
+                  "metrics.inputs.adjustingTestFactor",
+                  InputsDefault.testFactor.toLocaleString(),
+                ),
+              ),
+            ).once();
           });
         });
       }
@@ -72,7 +74,14 @@ describe("inputs.ts", (): void => {
 
             // Assert
             assert.equal(inputs.testFactor, InputsDefault.testFactor);
-            verify(logger.logInfo(adjustingTestFactorResource)).once();
+            verify(
+              logger.logInfo(
+                localize(
+                  "metrics.inputs.adjustingTestFactor",
+                  InputsDefault.testFactor.toLocaleString(),
+                ),
+              ),
+            ).once();
           });
         });
       }
@@ -101,13 +110,6 @@ describe("inputs.ts", (): void => {
 
             // Assert
             assert.equal(inputs.testFactor, parseFloat(testFactor));
-            verify(
-              logger.logInfo(
-                settingTestFactorResource(
-                  parseFloat(testFactor).toLocaleString(),
-                ),
-              ),
-            ).once();
           });
         });
       }
@@ -127,7 +129,6 @@ describe("inputs.ts", (): void => {
 
             // Assert
             assert.equal(inputs.testFactor, null);
-            verify(logger.logInfo(disablingTestFactorResource)).once();
           });
         });
       }

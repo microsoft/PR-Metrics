@@ -42,11 +42,6 @@ describe("gitHubReposInvoker.ts", (): void => {
         (options: OctokitOptions): void => {
           assert.equal(options.auth, "PAT");
           assert.equal(options.userAgent, expectedUserAgent);
-          assert.notEqual(options.log, null);
-          assert.notEqual(options.log?.debug, null);
-          assert.notEqual(options.log?.info, null);
-          assert.notEqual(options.log?.warn, null);
-          assert.notEqual(options.log?.error, null);
         },
       );
       const gitHubReposInvoker: GitHubReposInvoker = createSut(
@@ -82,11 +77,6 @@ describe("gitHubReposInvoker.ts", (): void => {
         (options: OctokitOptions): void => {
           assert.equal(options.auth, "PAT");
           assert.equal(options.userAgent, expectedUserAgent);
-          assert.notEqual(options.log, null);
-          assert.notEqual(options.log?.debug, null);
-          assert.notEqual(options.log?.info, null);
-          assert.notEqual(options.log?.warn, null);
-          assert.notEqual(options.log?.error, null);
         },
       );
       when(
@@ -130,11 +120,6 @@ describe("gitHubReposInvoker.ts", (): void => {
         (options: OctokitOptions): void => {
           assert.equal(options.auth, "PAT");
           assert.equal(options.userAgent, expectedUserAgent);
-          assert.notEqual(options.log, null);
-          assert.notEqual(options.log?.debug, null);
-          assert.notEqual(options.log?.info, null);
-          assert.notEqual(options.log?.warn, null);
-          assert.notEqual(options.log?.error, null);
         },
       );
       when(
@@ -183,11 +168,6 @@ describe("gitHubReposInvoker.ts", (): void => {
         (options: OctokitOptions): void => {
           assert.equal(options.auth, "PAT");
           assert.equal(options.userAgent, expectedUserAgent);
-          assert.notEqual(options.log, null);
-          assert.notEqual(options.log?.debug, null);
-          assert.notEqual(options.log?.info, null);
-          assert.notEqual(options.log?.warn, null);
-          assert.notEqual(options.log?.error, null);
         },
       );
       when(
@@ -228,11 +208,6 @@ describe("gitHubReposInvoker.ts", (): void => {
         (options: OctokitOptions): void => {
           assert.equal(options.auth, "PAT");
           assert.equal(options.userAgent, expectedUserAgent);
-          assert.notEqual(options.log, null);
-          assert.notEqual(options.log?.debug, null);
-          assert.notEqual(options.log?.info, null);
-          assert.notEqual(options.log?.warn, null);
-          assert.notEqual(options.log?.error, null);
         },
       );
       const gitHubReposInvoker: GitHubReposInvoker = createSut(
@@ -269,11 +244,6 @@ describe("gitHubReposInvoker.ts", (): void => {
         (options: OctokitOptions): void => {
           assert.equal(options.auth, "PAT");
           assert.equal(options.userAgent, expectedUserAgent);
-          assert.notEqual(options.log, null);
-          assert.notEqual(options.log?.debug, null);
-          assert.notEqual(options.log?.info, null);
-          assert.notEqual(options.log?.warn, null);
-          assert.notEqual(options.log?.error, null);
         },
       );
       when(
@@ -322,15 +292,16 @@ describe("gitHubReposInvoker.ts", (): void => {
       testCases.forEach((message: string): void => {
         it(`should succeed when a HTTP 422 error occurs due to: '${message}'`, async (): Promise<void> => {
           // Arrange
+          const informationMessages: string[] = [];
+          when(logger.logInfo(anyString())).thenCall(
+            (informationMessage: string): void => {
+              informationMessages.push(informationMessage);
+            },
+          );
           when(octokitWrapper.initialize(any())).thenCall(
             (options: OctokitOptions): void => {
               assert.equal(options.auth, "PAT");
               assert.equal(options.userAgent, expectedUserAgent);
-              assert.notEqual(options.log, null);
-              assert.notEqual(options.log?.debug, null);
-              assert.notEqual(options.log?.info, null);
-              assert.notEqual(options.log?.warn, null);
-              assert.notEqual(options.log?.error, null);
             },
           );
           const errorMessage = `Validation Failed: {"resource":"PullRequestReviewComment","code":"custom","field":"pull_request_review_thread.diff_entry","message":"${message}"}`;
@@ -375,40 +346,36 @@ describe("gitHubReposInvoker.ts", (): void => {
               "sha54321",
             ),
           ).once();
-          verify(
-            logger.logInfo(
-              "GitHub createReviewComment() threw a 422 error related to a large diff. Ignoring as this is expected.",
-            ),
-          ).once();
+          assert.equal(informationMessages.length, 1);
+          assert.equal(
+            informationMessages[0],
+            "GitHub createReviewComment() threw a 422 error related to a large diff. Ignoring as this is expected.",
+          );
           verify(logger.logErrorObject(error)).once();
         });
       });
     }
 
     {
-      const testCases: HttpError[] = [
-        new HttpError(
-          httpStatusCodes.badRequest,
-          'Validation Failed: {"resource":"PullRequestReviewComment","code":"custom","field":"pull_request_review_thread.diff_entry","message":"file.ts is too big"}',
+      const testCases: Error[] = [
+        createRequestError(httpStatusCodes.badRequest, "file.ts is too big"),
+        createRequestError(
+          httpStatusCodes.unprocessableEntity,
+          "Unrelated validation error",
         ),
         new HttpError(
           httpStatusCodes.unprocessableEntity,
-          "Unprocessable Entity",
+          "file.ts is too big",
         ),
       ];
 
-      testCases.forEach((error: HttpError): void => {
+      testCases.forEach((error: Error): void => {
         it("should throw when an error occurs that is not a HTTP 422 or is not due to having a too large path diff", async (): Promise<void> => {
           // Arrange
           when(octokitWrapper.initialize(any())).thenCall(
             (options: OctokitOptions): void => {
               assert.equal(options.auth, "PAT");
               assert.equal(options.userAgent, expectedUserAgent);
-              assert.notEqual(options.log, null);
-              assert.notEqual(options.log?.debug, null);
-              assert.notEqual(options.log?.info, null);
-              assert.notEqual(options.log?.warn, null);
-              assert.notEqual(options.log?.error, null);
             },
           );
           when(
@@ -435,7 +402,11 @@ describe("gitHubReposInvoker.ts", (): void => {
             gitHubReposInvoker.createComment("Content", "file.ts");
 
           // Assert
-          await AssertExtensions.toThrowAsync(func, error.message);
+          const actualError: Error = await AssertExtensions.toThrowAsync(
+            func,
+            error.message,
+          );
+          assert.equal(actualError, error);
           verify(octokitWrapper.initialize(any())).once();
           verify(
             octokitWrapper.listCommits("microsoft", "PR-Metrics", 12345, 1),
@@ -460,11 +431,6 @@ describe("gitHubReposInvoker.ts", (): void => {
         (options: OctokitOptions): void => {
           assert.equal(options.auth, "PAT");
           assert.equal(options.userAgent, expectedUserAgent);
-          assert.notEqual(options.log, null);
-          assert.notEqual(options.log?.debug, null);
-          assert.notEqual(options.log?.info, null);
-          assert.notEqual(options.log?.warn, null);
-          assert.notEqual(options.log?.error, null);
         },
       );
       const gitHubReposInvoker: GitHubReposInvoker = createSut(

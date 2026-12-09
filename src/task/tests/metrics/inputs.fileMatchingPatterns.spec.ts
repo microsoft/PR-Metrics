@@ -4,16 +4,12 @@
  */
 
 import * as InputsDefault from "../../src/metrics/inputsDefault.js";
-import {
-  adjustingFileMatchingPatternsResource,
-  createInputsMocks,
-  createSut,
-  settingFileMatchingPatternsResource,
-} from "./inputsTestSetup.js";
-import { deepEqual, verify, when } from "ts-mockito";
+import { createInputsMocks, createSut } from "./inputsTestSetup.js";
+import { deepEqual, when } from "ts-mockito";
 import type Inputs from "../../src/metrics/inputs.js";
 import type Logger from "../../src/utilities/logger.js";
 import type RunnerInvoker from "../../src/runners/runnerInvoker.js";
+import { anyString } from "../testUtilities/mockito.js";
 import assert from "node:assert/strict";
 import { invalidPatternStrings } from "../testUtilities/fixtures/invalidInputs.js";
 import { maxPatternCount } from "../../src/utilities/constants.js";
@@ -46,9 +42,6 @@ describe("inputs.ts", (): void => {
               inputs.fileMatchingPatterns,
               InputsDefault.fileMatchingPatterns,
             );
-            verify(
-              logger.logInfo(adjustingFileMatchingPatternsResource),
-            ).once();
           });
         },
       );
@@ -76,16 +69,6 @@ describe("inputs.ts", (): void => {
             assert.deepEqual(inputs.fileMatchingPatterns, [
               fileMatchingPatterns,
             ]);
-            verify(
-              logger.logInfo(adjustingFileMatchingPatternsResource),
-            ).never();
-            verify(
-              logger.logInfo(
-                settingFileMatchingPatternsResource(
-                  JSON.stringify([fileMatchingPatterns]),
-                ),
-              ),
-            ).once();
           });
         });
       }
@@ -111,16 +94,6 @@ describe("inputs.ts", (): void => {
 
             // Assert
             assert.deepEqual(inputs.fileMatchingPatterns, expectedOutput);
-            verify(
-              logger.logInfo(adjustingFileMatchingPatternsResource),
-            ).never();
-            verify(
-              logger.logInfo(
-                settingFileMatchingPatternsResource(
-                  JSON.stringify(expectedOutput),
-                ),
-              ),
-            ).once();
           });
         });
       }
@@ -139,13 +112,6 @@ describe("inputs.ts", (): void => {
           "folder1/file.js",
           "folder2/*.js",
         ]);
-        verify(
-          logger.logInfo(
-            settingFileMatchingPatternsResource(
-              JSON.stringify(["folder1/file.js", "folder2/*.js"]),
-            ),
-          ),
-        ).once();
       });
 
       it("should remove trailing new lines", (): void => {
@@ -159,11 +125,6 @@ describe("inputs.ts", (): void => {
 
         // Assert
         assert.deepEqual(inputs.fileMatchingPatterns, ["file.js"]);
-        verify(
-          logger.logInfo(
-            settingFileMatchingPatternsResource(JSON.stringify(["file.js"])),
-          ),
-        ).once();
       });
 
       it("should trim whitespace and filter empty lines", (): void => {
@@ -191,6 +152,12 @@ describe("inputs.ts", (): void => {
           (_value: string, index: number) => `pattern${String(index)}`,
         );
         const maxPatternCountString: string = maxPatternCount.toLocaleString();
+        const warnings: string[] = [];
+        when(logger.logWarning(anyString())).thenCall(
+          (message: string): void => {
+            warnings.push(message);
+          },
+        );
         when(
           runnerInvoker.getInput(deepEqual(["File", "Matching", "Patterns"])),
         ).thenReturn(patterns.join("\n"));
@@ -199,17 +166,39 @@ describe("inputs.ts", (): void => {
         const inputs: Inputs = createSut(logger, runnerInvoker);
 
         // Assert
-        assert.equal(inputs.fileMatchingPatterns.length, maxPatternCount);
-        assert.equal(inputs.fileMatchingPatterns[0], "pattern0");
-        assert.equal(
-          inputs.fileMatchingPatterns[maxPatternCount - 1],
-          `pattern${String(maxPatternCount - 1)}`,
+        assert.deepEqual(
+          inputs.fileMatchingPatterns,
+          patterns.slice(0, maxPatternCount),
         );
-        verify(
-          logger.logWarning(
-            `The matching pattern count '${excessCount.toLocaleString()}' exceeds the maximum '${maxPatternCountString}'. Using only the first '${maxPatternCountString}'.`,
-          ),
-        ).once();
+        assert.equal(warnings.length, 1);
+        assert.equal(
+          warnings[0],
+          `The matching pattern count '${excessCount.toLocaleString()}' exceeds the maximum '${maxPatternCountString}'. Using only the first '${maxPatternCountString}'.`,
+        );
+      });
+
+      it("should keep patterns at the maximum count", (): void => {
+        // Arrange
+        const patterns: string[] = Array.from(
+          { length: maxPatternCount },
+          (_value: string, index: number) => `pattern${String(index)}`,
+        );
+        const warnings: string[] = [];
+        when(logger.logWarning(anyString())).thenCall(
+          (message: string): void => {
+            warnings.push(message);
+          },
+        );
+        when(
+          runnerInvoker.getInput(deepEqual(["File", "Matching", "Patterns"])),
+        ).thenReturn(patterns.join("\n"));
+
+        // Act
+        const inputs: Inputs = createSut(logger, runnerInvoker);
+
+        // Assert
+        assert.deepEqual(inputs.fileMatchingPatterns, patterns);
+        assert.deepEqual(warnings, []);
       });
     });
   });

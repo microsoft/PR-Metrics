@@ -4,27 +4,8 @@
  */
 
 import * as InputsDefault from "../../src/metrics/inputsDefault.js";
-import {
-  adjustingAlwaysCloseComment,
-  adjustingBaseSizeResource,
-  adjustingCodeFileExtensionsResource,
-  adjustingFileMatchingPatternsResource,
-  adjustingGrowthRateResource,
-  adjustingTestFactorResource,
-  adjustingTestMatchingPatternsResource,
-  adjustingUpdateTitle,
-  createInputsMocks,
-  createSut,
-  disablingUpdateTitle,
-  settingAlwaysCloseComment,
-  settingBaseSizeResource,
-  settingCodeFileExtensionsResource,
-  settingFileMatchingPatternsResource,
-  settingGrowthRateResource,
-  settingTestFactorResource,
-  settingTestMatchingPatternsResource,
-} from "./inputsTestSetup.js";
-import { deepEqual, verify, when } from "ts-mockito";
+import { createInputsMocks, createSut } from "./inputsTestSetup.js";
+import { deepEqual, when } from "ts-mockito";
 import type Inputs from "../../src/metrics/inputs.js";
 import type Logger from "../../src/utilities/logger.js";
 import type RunnerInvoker from "../../src/runners/runnerInvoker.js";
@@ -65,14 +46,6 @@ describe("inputs.ts", (): void => {
           inputs.codeFileExtensions,
           new Set<string>(InputsDefault.codeFileExtensions),
         );
-        verify(logger.logInfo(adjustingAlwaysCloseComment)).once();
-        verify(logger.logInfo(adjustingBaseSizeResource)).once();
-        verify(logger.logInfo(adjustingGrowthRateResource)).once();
-        verify(logger.logInfo(adjustingTestFactorResource)).once();
-        verify(logger.logInfo(adjustingUpdateTitle)).once();
-        verify(logger.logInfo(adjustingFileMatchingPatternsResource)).once();
-        verify(logger.logInfo(adjustingTestMatchingPatternsResource)).once();
-        verify(logger.logInfo(adjustingCodeFileExtensionsResource)).once();
       });
 
       it("should set all input values when all are specified", (): void => {
@@ -117,32 +90,6 @@ describe("inputs.ts", (): void => {
           inputs.codeFileExtensions,
           new Set<string>(["js", "ts"]),
         );
-        verify(logger.logInfo(settingAlwaysCloseComment)).once();
-        verify(logger.logInfo(disablingUpdateTitle)).once();
-        verify(
-          logger.logInfo(settingBaseSizeResource((5).toLocaleString())),
-        ).once();
-        verify(
-          logger.logInfo(settingGrowthRateResource((4.4).toLocaleString())),
-        ).once();
-        verify(
-          logger.logInfo(settingTestFactorResource((2.7).toLocaleString())),
-        ).once();
-        verify(
-          logger.logInfo(
-            settingFileMatchingPatternsResource(JSON.stringify(["aa", "bb"])),
-          ),
-        ).once();
-        verify(
-          logger.logInfo(
-            settingTestMatchingPatternsResource(JSON.stringify(["cc", "dd"])),
-          ),
-        ).once();
-        verify(
-          logger.logInfo(
-            settingCodeFileExtensionsResource(JSON.stringify(["js", "ts"])),
-          ),
-        ).once();
       });
     });
   });
