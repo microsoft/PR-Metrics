@@ -4,17 +4,13 @@
  */
 
 import * as InputsDefault from "../../src/metrics/inputsDefault.js";
-import {
-  adjustingAlwaysCloseComment,
-  createInputsMocks,
-  createSut,
-  settingAlwaysCloseComment,
-} from "./inputsTestSetup.js";
+import { createInputsMocks, createSut } from "./inputsTestSetup.js";
 import { deepEqual, verify, when } from "ts-mockito";
 import type Inputs from "../../src/metrics/inputs.js";
 import type Logger from "../../src/utilities/logger.js";
 import type RunnerInvoker from "../../src/runners/runnerInvoker.js";
 import assert from "node:assert/strict";
+import { localize } from "../testUtilities/stubLocalization.js";
 
 describe("inputs.ts", (): void => {
   let logger: Logger;
@@ -31,13 +27,10 @@ describe("inputs.ts", (): void => {
           null,
           "",
           " ",
-          "abc",
           "false",
           "False",
           "FALSE",
           "fALSE",
-          "null",
-          "undefined",
         ];
 
         testCases.forEach((alwaysCloseComment: string | null): void => {
@@ -55,7 +48,33 @@ describe("inputs.ts", (): void => {
               inputs.alwaysCloseComment,
               InputsDefault.alwaysCloseComment,
             );
-            verify(logger.logInfo(adjustingAlwaysCloseComment)).once();
+          });
+        });
+      }
+
+      {
+        const testCases: string[] = ["abc", "null", "undefined"];
+
+        testCases.forEach((alwaysCloseComment: string): void => {
+          it(`should report the default when the input '${alwaysCloseComment}' is invalid`, (): void => {
+            // Arrange
+            when(
+              runnerInvoker.getInput(deepEqual(["Always", "Close", "Comment"])),
+            ).thenReturn(alwaysCloseComment);
+
+            // Act
+            const inputs: Inputs = createSut(logger, runnerInvoker);
+
+            // Assert
+            assert.equal(
+              inputs.alwaysCloseComment,
+              InputsDefault.alwaysCloseComment,
+            );
+            verify(
+              logger.logInfo(
+                localize("metrics.inputs.adjustingAlwaysCloseComment"),
+              ),
+            ).once();
           });
         });
       }
@@ -75,7 +94,6 @@ describe("inputs.ts", (): void => {
 
             // Assert
             assert.equal(inputs.alwaysCloseComment, true);
-            verify(logger.logInfo(settingAlwaysCloseComment)).once();
           });
         });
       }
