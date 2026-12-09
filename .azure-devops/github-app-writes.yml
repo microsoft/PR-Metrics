@@ -27,7 +27,7 @@ extends:
       networkIsolationPolicy: Permissive,CFSClean,CFSClean2,CFSClean3
     sdl:
       sourceAnalysisPool:
-        name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+        name: Azure-Pipelines-1ESPT-ExDShared
         os: windows
         image: windows-latest
     stages:
@@ -37,7 +37,7 @@ extends:
         jobs:
           - job: CommissionAppAccess
             pool:
-              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              name: Azure-Pipelines-1ESPT-ExDShared
               os: linux
               image: ubuntu-latest
             steps:
@@ -102,7 +102,7 @@ extends:
           - job: PublishOfficeProofCanary
             displayName: Publish only a temporary Office provenance sample
             pool:
-              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              name: Azure-Pipelines-1ESPT-ExDShared
               os: linux
               image: ubuntu-latest
             templateContext:
@@ -124,7 +124,7 @@ extends:
             displayName: Verify actual Office provenance source and signed download
             dependsOn: PublishOfficeProofCanary
             pool:
-              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              name: Azure-Pipelines-1ESPT-ExDShared
               os: linux
               image: ubuntu-latest
             steps:
