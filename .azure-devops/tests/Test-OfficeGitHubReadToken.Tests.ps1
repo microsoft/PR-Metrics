@@ -5,8 +5,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $scriptPath = Join-Path -Path $PSScriptRoot -ChildPath '..\Test-OfficeGitHubReadToken.ps1'
-$global:canaryResponse = $null
-$global:canaryExitCode = 0
+$fixture = @{ Response = $null; ExitCode = 0 }
 
 function gh
 {
@@ -19,12 +18,12 @@ function gh
         throw 'The canary did not request all installation repositories for the expected repository ID.'
     }
 
-    $global:LASTEXITCODE = $global:canaryExitCode
-    return $global:canaryResponse
+    Set-Variable -Name LASTEXITCODE -Scope 1 -Value $fixture.ExitCode
+    return $fixture.Response
 }
 
 $env:GH_TOKEN = 'fixture'
-$global:canaryResponse = '309438703'
+$fixture.Response = '309438703'
 & $scriptPath
 
 foreach ($case in @(
@@ -34,8 +33,8 @@ foreach ($case in @(
 ))
 {
     $env:GH_TOKEN = $case.Token
-    $global:canaryResponse = $case.Response
-    $global:canaryExitCode = $case.ExitCode
+    $fixture.Response = $case.Response
+    $fixture.ExitCode = $case.ExitCode
     try
     {
         & $scriptPath
