@@ -13,12 +13,12 @@ pipelines.
 - **`microsoft-pr-metrics` GitHub App installation token**: One-hour
   installation token minted at job start for operations requiring elevated
   permissions on `microsoft/PR-Metrics`. Trusted GitHub Actions jobs use
-  `actions/create-github-app-token` with the `APP_PRIVATE_KEY` secret from
-  the `app-publishing` environment. Azure DevOps uses a separate key for the
-  same App through `New-GitHubAppToken.ps1` and its workload identity federation
-  service connection. Each job requests only the permissions it needs
-  – for example, `contents: write` for branch pushes or `pull-requests: write`
-  for PR comments.
+  `actions/create-github-app-token` with the `APP_PRIVATE_KEY` secret from the
+  `app-publishing` environment. Azure DevOps uses a separate key for the same
+  App through `New-GitHubAppToken.ps1` and its workload identity federation
+  service connection. Each job requests only the permissions it needs – for
+  example, `contents: write` for branch pushes or `pull-requests: write` for PR
+  comments.
 - **App signing key (Azure Key Vault)**: The App's RSA private key, imported
   into the `PRMetrics-KeyVault` Azure Key Vault as a non-exportable key named
   `github-app-signing-key`. Key Vault performs the RS256 signing of the App JWT,
