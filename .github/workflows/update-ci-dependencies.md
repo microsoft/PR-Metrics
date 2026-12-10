@@ -149,7 +149,7 @@ Edit only these files:
 - `.github/workflows/pr-automation.yml`
 - `.github/workflows/release-initiate.yml`
 - `.github/workflows/release-publish.yml`
-- `.github/workflows/update-ci-dependencies.md`, only the tool pins described
+- `.github/workflows/update-ci-dependencies.md`, only the pins described
   below
 - `.github/workflows/update-ci-dependencies.lock.yml`, using its compiler
 - `.github/aw/actions-lock.json`, using the compiler
@@ -163,7 +163,9 @@ Do not edit generated files by hand.
 
 ## GitHub Action Pins
 
-Inspect all actions in the permitted workflow and composite-action YAML files.
+Inspect all actions in the permitted workflow YAML files and the
+`actions/create-github-app-token` pin in `jobs.safe_outputs.pre-steps` in this
+workflow's Markdown source.
 For each external action, resolve the latest stable release and its tag's commit
 SHA. Update the 40-character SHA and the trailing `# vX.Y.Z` comment together.
 Subpaths of one action repository, such as `github/codeql-action/init` and
@@ -186,8 +188,9 @@ If a tag refers to an annotated tag object, dereference it through the Git tags
 API until you reach a commit. Never use a tag-object SHA as an action pin.
 
 Preserve `./` references to this repository's actions and their trusted checkout
-steps. Do not change the trusted signing action's implementation. Leave
-deliberately moving 1ES template `release` references unchanged.
+steps. For the token action in this workflow's source, change only its SHA and
+version comment, not its inputs or permissions. Leave deliberately moving 1ES
+template `release` references unchanged.
 
 ## Azure DevOps Task Versions
 
@@ -230,11 +233,11 @@ Check their release notes for compatibility. Do not use drafts, prereleases,
 branches, or an unversioned `latest` reference.
 
 In this workflow's source, change only `engine.version`,
-`engine.checksums-sha256`, and the compiler `--pin` value in `steps`. Do not
-change its instructions, triggers, permissions, network rules, tool allowlist,
-credentials, signing action, or safe-output policy. Keep the generator pins
-identical here, in `.github/workflows/build.yml`, and in the installation
-examples in `docs/dependency-management.md`.
+`engine.checksums-sha256`, the compiler `--pin` value in `steps`, and the token
+action pin described above. Do not change its instructions, triggers,
+permissions, network rules, tool allowlist, credentials, or safe-output policy.
+Keep the generator pins identical here, in `.github/workflows/build.yml`, and
+in the installation examples in `docs/dependency-management.md`.
 
 For Copilot CLI, obtain the `SHA256SUMS.txt` asset's `digest` from the selected
 release's GitHub API metadata:

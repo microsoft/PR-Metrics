@@ -19,15 +19,16 @@ defaults:
     shell: pwsh
 
 jobs:
-  release:
+  build:
     if: github.ref == 'refs/heads/main'
-    name: Release
+    name: Build and Sign
     runs-on: ubuntu-latest
-    environment: app-publishing
     permissions:
       attestations: write
       contents: read
       id-token: write
+    outputs:
+      artifact-id: ${{ steps.release-artifact.outputs.artifact-id }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,21 +74,48 @@ jobs:
           --bundle "${{ github.workspace }}/ms-omex.PRMetrics.vsix.sigstore.json"
           "${{ github.workspace }}/ms-omex.PRMetrics.vsix"
 
-      - name: Release – Publish
+      - name: Upload Release Assets
+        id: release-artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ms-omex.PRMetrics
+          if-no-files-found: error
           path: |
             ${{ github.workspace }}/ms-omex.PRMetrics.vsix
             ${{ github.workspace }}/ms-omex.PRMetrics.vsix.intoto.jsonl
             ${{ github.workspace }}/ms-omex.PRMetrics.vsix.sigstore.json
             ${{ github.workspace }}/ms-omex.PRMetrics.sbom.cdx.json
 
+  release:
+    name: Release
+    needs: build
+    runs-on: ubuntu-latest
+    environment: app-publishing
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
       - name: Get Version
         id: version
         run: |-
+          if ($env:RELEASE_ARTIFACT_ID -cnotmatch '^[1-9][0-9]*\z') {
+            throw 'Expected one release artifact ID from the build job.'
+          }
           $version = Get-Content -Path '.github/release-publish-trigger.txt'
           "VERSION=v$version" >> $Env:GITHUB_OUTPUT
+        env:
+          RELEASE_ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
+
+      - name: Download Release Assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: release-assets
 
       - name: App Token – Mint
         id: app-token
@@ -112,10 +140,10 @@ jobs:
       - name: GitHub Release
         run: >-
           gh release create "$env:VERSION"
-          "${{ github.workspace }}/ms-omex.PRMetrics.vsix"
-          "${{ github.workspace }}/ms-omex.PRMetrics.vsix.intoto.jsonl"
-          "${{ github.workspace }}/ms-omex.PRMetrics.vsix.sigstore.json"
-          "${{ github.workspace }}/ms-omex.PRMetrics.sbom.cdx.json"
+          "release-assets/ms-omex.PRMetrics.vsix"
+          "release-assets/ms-omex.PRMetrics.vsix.intoto.jsonl"
+          "release-assets/ms-omex.PRMetrics.vsix.sigstore.json"
+          "release-assets/ms-omex.PRMetrics.sbom.cdx.json"
           --title "Release $env:VERSION"
           --target "${{ github.sha }}"
           --notes-file release-notes.md
