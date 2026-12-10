@@ -77,7 +77,7 @@ steps:
       GH_TOKEN: ${{ github.token }}
 
 safe-outputs:
-  environment: production
+  environment: app-publishing
   push-to-pull-request-branch:
     target: "*"
     required-labels:
@@ -93,7 +93,6 @@ safe-outputs:
       - .github/workflows/update-ci-dependencies.md
       - .github/workflows/update-ci-dependencies.lock.yml
       - .github/aw/actions-lock.json
-      - .github/actions/mint-github-app-token/action.yml
       - .azure-devops/*.yml
       - package.json
       - .nvmrc
@@ -106,16 +105,17 @@ jobs:
   safe_outputs:
     permissions:
       contents: read
-      id-token: write
     pre-steps:
       - name: App Token – Mint
         id: repository-token
-        uses: microsoft/PR-Metrics/.github/actions/mint-github-app-token@5fe360db472f2604e1d2c0f5d33600d033db40ae
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
-          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-          permissions: '{"contents":"write","pull_requests":"write","workflows":"write"}'
+          client-id: Iv23lilx6AekMDUze7ss
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          repositories: PR-Metrics
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
 ---
 
 # Update CI Dependencies
@@ -153,7 +153,6 @@ Edit only these files:
   below
 - `.github/workflows/update-ci-dependencies.lock.yml`, using its compiler
 - `.github/aw/actions-lock.json`, using the compiler
-- `.github/actions/mint-github-app-token/action.yml`
 - `.azure-devops/*.yml`
 - `package.json`, only to correct an inconsistent `engines.node` value
 - `.nvmrc`, if present

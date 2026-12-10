@@ -66,11 +66,10 @@ jobs:
     name: Generate Changes
     needs: prepare
     runs-on: ubuntu-latest
-    environment: production
+    environment: app-publishing
     permissions:
       actions: read
       contents: read
-      id-token: write
       pull-requests: read
     outputs:
       generated-sha: ${{ steps.generate.outputs.generated-sha }}
@@ -89,13 +88,12 @@ jobs:
 
       - name: App Token – Mint
         id: app-token
-        # Use the controller action from the workflow's own revision.
-        uses: ./.github/actions/mint-github-app-token # zizmor: ignore[self-repository]
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
-          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-          permissions: '{"contents":"write"}'
+          client-id: Iv23lilx6AekMDUze7ss
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          repositories: PR-Metrics
+          permission-contents: write
 
       - name: Commit Data and Record Provenance
         id: generate
@@ -119,11 +117,10 @@ jobs:
       - prepare
       - generate
     runs-on: ubuntu-latest
-    environment: production
+    environment: app-publishing
     permissions:
       actions: read
       contents: read
-      id-token: write
       pull-requests: read
     env:
       GENERATED_SHA: ${{ needs.generate.outputs.generated-sha }}
@@ -143,13 +140,12 @@ jobs:
       - if: steps.eligibility.outputs.eligible == 'true'
         name: App Token – Mint
         id: app-token
-        # Use the controller action from the workflow's own revision.
-        uses: ./.github/actions/mint-github-app-token # zizmor: ignore[self-repository]
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
-          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-          permissions: '{"pull_requests":"write"}'
+          client-id: Iv23lilx6AekMDUze7ss
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          repositories: PR-Metrics
+          permission-pull-requests: write
 
       - if: steps.eligibility.outputs.eligible == 'true'
         name: Approve Exact Validated SHA

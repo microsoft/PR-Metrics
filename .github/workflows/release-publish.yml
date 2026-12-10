@@ -23,7 +23,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     name: Release
     runs-on: ubuntu-latest
-    environment: production
+    environment: app-publishing
     permissions:
       attestations: write
       contents: read
@@ -33,15 +33,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: App Token – Mint
-        id: app-token
-        uses: ./.github/actions/mint-github-app-token # zizmor: ignore[self-repository]
-        with:
-          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
-          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-          permissions: '{"contents":"write","discussions":"write"}'
 
       - name: Install Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -97,6 +88,16 @@ jobs:
         run: |-
           $version = Get-Content -Path '.github/release-publish-trigger.txt'
           "VERSION=v$version" >> $Env:GITHUB_OUTPUT
+
+      - name: App Token – Mint
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: Iv23lilx6AekMDUze7ss
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          repositories: PR-Metrics
+          permission-contents: write
+          permission-discussions: write
 
       - name: Generate Release Notes
         run: >-

@@ -12,21 +12,18 @@ pipelines.
   Per-workflow run, auto-expires.
 - **`microsoft-pr-metrics` GitHub App installation token**: One-hour
   installation token minted at job start for operations requiring elevated
-  permissions on `microsoft/PR-Metrics`. The App JWT is signed by Azure Key
-  Vault – the App private key lives in the vault as a non-exportable key and is
-  never exported – then exchanged for the installation token. GitHub Actions
-  workflows mint it through the `mint-github-app-token` composite action
-  (`azure/login` OIDC, then Key Vault signing); the Azure DevOps pipeline mints
-  it through the shared `New-GitHubAppToken.ps1` under its workload identity
-  federation service connection. Each job requests only the permissions it needs
+  permissions on `microsoft/PR-Metrics`. Trusted GitHub Actions jobs use
+  `actions/create-github-app-token` with the `APP_PRIVATE_KEY` secret from
+  the `app-publishing` environment. Azure DevOps uses a separate key for the
+  same App through `New-GitHubAppToken.ps1` and its workload identity federation
+  service connection. Each job requests only the permissions it needs
   – for example, `contents: write` for branch pushes or `pull-requests: write`
   for PR comments.
 - **App signing key (Azure Key Vault)**: The App's RSA private key, imported
   into the `PRMetrics-KeyVault` Azure Key Vault as a non-exportable key named
   `github-app-signing-key`. Key Vault performs the RS256 signing of the App JWT,
-  so the private key is never read by CI. The signing identities – a GitHub OIDC
-  federated identity for GitHub Actions and the `PR Metrics` workload identity
-  federation service connection for Azure DevOps – hold the
+  so the private key is never read by CI. The `PR Metrics` workload identity
+  federation service connection for Azure DevOps uses the
   `Key Vault Crypto User` role on the vault.
 - **`PR_METRICS_ACCESS_TOKEN`**: Access token passed to the PR Metrics action.
   The candidate GitHub Actions job uses its limited native `GITHUB_TOKEN`.
@@ -40,9 +37,8 @@ pipelines.
 
 All secrets are stored exclusively in platform-managed secret stores:
 
-- **GitHub Secrets**: Repository-level secrets configured via the GitHub
-  repository settings. Secrets are encrypted at rest and are not exposed in
-  workflow logs.
+- **GitHub Secrets**: The App key is an environment secret, not a repository
+  secret. Only the protected `main` branch can use `app-publishing`.
 - **Azure DevOps Variable Groups and Service Connections**: Pipeline-scoped
   secrets for Azure DevOps builds and releases. Managed through Azure DevOps
   project settings with role-based access controls.
@@ -82,7 +78,7 @@ metadata. It does not trust PR numbers or branch names supplied in artifacts.
 Forks are not eligible for privileged automation.
 
 Only the controller's separate generated-commit and approval jobs use the
-`production` environment and OIDC. They mint fixed `contents: write` and
+`app-publishing` environment. They mint fixed `contents: write` and
 `pull_requests: write` App tokens, respectively. Metadata uses the native read
 token; the App token is selected only for the required mutation.
 
@@ -126,12 +122,12 @@ controller withdraws its review if the head changes during submission.
   No manual rotation is required.
 - **App installation tokens**: Minted per job with a one-hour lifetime and
   discarded at job end. No standing token exists to rotate.
-- **App signing key**: The App's RSA private key. Rotation is a runbook, not
-  automatic: generate a new private key in the GitHub App settings (the App may
-  hold up to 25 keys, so the current key stays valid for a zero-downtime swap),
-  import it as a new version of the Key Vault key, confirm a pipeline run
-  succeeds on it, then delete the superseded key in the GitHub App settings.
-  Rotate at least quarterly or immediately on suspected compromise.
+- **App signing keys**: Generate a new key in the GitHub App settings and
+  replace only the credential for the affected platform: the environment secret
+  in GitHub or the signing key version in Key Vault. Verify the replacement in
+  a live run before revoking the superseded key. Do not revoke the other
+  platform's key. Rotate at least quarterly or immediately on suspected
+  compromise.
 - **ESRP Credentials**: Managed by the Microsoft ESRP service and rotated
   according to Microsoft's internal policies.
 
