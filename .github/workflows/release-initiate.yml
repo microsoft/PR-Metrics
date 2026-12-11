@@ -57,27 +57,10 @@ jobs:
     name: Release
     needs: dependencies
     runs-on: ubuntu-latest
-    environment: production
+    environment: app-publishing
     permissions:
       contents: read
-      id-token: write
     steps:
-      - name: Checkout Trusted Action
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.workflow_sha }}
-          sparse-checkout: .github/actions
-
-      - name: App Token – Mint
-        id: app-token
-        uses: ./.github/actions/mint-github-app-token # zizmor: ignore[self-repository]
-        with:
-          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
-          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-          permissions: '{"contents":"write","pull_requests":"write"}'
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -127,6 +110,16 @@ jobs:
 
       - name: Git – Create Branch
         run: git checkout -b release/v$env:version
+
+      - name: App Token – Mint
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: Iv23lilx6AekMDUze7ss
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          repositories: PR-Metrics
+          permission-contents: write
+          permission-pull-requests: write
 
       # stage-all-files replaces a separate git add. create-branch-on-remote
       # pushes the new branch before the signed GraphQL commit is created.

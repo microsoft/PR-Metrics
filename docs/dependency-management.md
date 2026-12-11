@@ -101,9 +101,10 @@ changes. To retry it, run the workflow from `main`:
 gh workflow run update-ci-dependencies.lock.yml --ref main
 ```
 
-The agent has read-only repository access and no production signing access. The
-trusted safe-output job uses the `production` environment and the existing Azure
-OIDC/Key Vault signing action.
+The agent has read-only repository access and no access to the App private key.
+The trusted `safe_outputs` job runs in the protected `app-publishing`
+environment. It uses the pinned `actions/create-github-app-token` action and
+`APP_PRIVATE_KEY` to mint a short-lived token scoped to PR Metrics.
 
 ### Agentic Workflow Compilation
 

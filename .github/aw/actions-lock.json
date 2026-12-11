@@ -1,5 +1,10 @@
 {
   "entries": {
+    "actions/create-github-app-token@v3.4.0": {
+      "repo": "actions/create-github-app-token",
+      "version": "v3.4.0",
+      "sha": "f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc"
+    },
     "github/gh-aw-actions/setup@v1.0.1": {
       "repo": "github/gh-aw-actions/setup",
       "version": "v1.0.1",
