@@ -70,7 +70,7 @@
     "@octokit/rest": "22.0.1",
     "azure-devops-node-api": "17.0.2",
     "azure-pipelines-task-lib": "5.283.3",
-    "parse-git-diff": "0.0.20",
+    "parse-git-diff": "0.1.0",
     "picomatch": "4.0.7"
   },
   "devDependencies": {
