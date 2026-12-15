@@ -153,6 +153,7 @@ via `TokenManager`.
 
 - Use `npm run test:fast` for rapid iteration during development
 - Debug builds include source maps; check `debug/` folder
-- Manual testing instructions in `src/task/tests/manualTests/Instructions.md`
+- Run `npm run test:integration` to test the packaged action and Azure task
+  with temporary Git repositories and simulated repository APIs.
 - Set `system.debug: true` in pipelines for verbose logging
 - The localization system requires `locInitialize()` before using `loc()` calls

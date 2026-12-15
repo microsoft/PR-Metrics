@@ -28,7 +28,7 @@ steps:
         !dist/*
         !package-lock.json
     env:
-      NODE_OPTIONS: --import=./.azure-devops/github-fixture.mjs
+      NODE_OPTIONS: --import=./scripts/integration/github.mjs
       PR_METRICS_ACCESS_TOKEN: fixture
 
   # Use the agent's task runtime, not the Node version on PATH.
@@ -40,7 +40,7 @@ steps:
 
       $task = Get-Content -LiteralPath ./release/task/task.json -Raw | ConvertFrom-Json
       $target = Join-Path -Path ./release/task -ChildPath $task.execution.Node24.target
-      & $env:PRMETRICSTASKNODE --import ./.azure-devops/github-fixture.mjs $target
+      & $env:PRMETRICSTASKNODE --import ./scripts/integration/github.mjs $target
     displayName: PR Metrics – Candidate Task
     condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
     env:
@@ -49,3 +49,6 @@ steps:
         **/*
         !dist/*
         !package-lock.json
+
+  - script: node scripts/integration/run.mjs azure
+    displayName: PR Metrics – Azure integration tests

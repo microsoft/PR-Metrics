@@ -173,6 +173,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Agentic Workflow – Verify
@@ -198,6 +199,21 @@ jobs:
       - name: npm – Build
         run: npm run build:no-install
 
+      - name: Test Packaged Action on the PR Checkout
+        if: github.event_name == 'pull_request'
+        uses: ./
+        with:
+          file-matching-patterns: |
+            **/*
+            !dist/*
+            !package-lock.json
+        env:
+          NODE_OPTIONS: --import=./scripts/integration/github.mjs
+          PR_METRICS_ACCESS_TOKEN: fixture
+
+      - name: Test Packaged Action and Azure Task
+        run: node scripts/integration/run.mjs
+
       - name: npm – Test
         run: npm run test:no-install
 
@@ -220,6 +236,15 @@ jobs:
         with:
           name: PRMetrics
           path: ${{ github.workspace }}/ms-omex.PRMetrics.vsix
+
+      # Some Azure DevOps Server agents select Node 20 for a Node 24 task.
+      - name: Install Azure Compatibility Runtime
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 20.x
+
+      - name: Test Packaged Azure Task on Node 20
+        run: node scripts/integration/run.mjs azure
 
   validate:
     name: Validate
