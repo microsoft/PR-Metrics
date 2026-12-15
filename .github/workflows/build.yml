@@ -178,7 +178,7 @@ jobs:
       - name: Agentic Workflow – Verify
         shell: bash
         run: |
-          gh extension install github/gh-aw --pin v1.0.1
+          gh extension install github/gh-aw --pin v1.4.8
           gh aw compile update-ci-dependencies --validate --no-check-update
           git diff --exit-code -- .github/workflows/update-ci-dependencies.lock.yml .github/aw/actions-lock.json
         env:
