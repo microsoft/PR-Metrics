@@ -85,7 +85,7 @@ const checkMetrics = (
   assert.ok(
     content.includes(
       `Product Code|${product}\nTest Code|30\n**Subtotal**|**${subtotal}**\n` +
-      `Ignored Code|${ignored}\n**Total**|**${subtotal + ignored}**\n`,
+        `Ignored Code|${ignored}\n**Total**|**${subtotal + ignored}**\n`,
     ),
     content,
   );
@@ -190,29 +190,29 @@ const exercise = async (
   const entry = actions
     ? resolve("dist/index.mjs")
     : resolve(
-      "release/task",
-      (read("release/task/task.json") as TaskManifest).execution.Node24
-        .target,
-    );
+        "release/task",
+        (read("release/task/task.json") as TaskManifest).execution.Node24
+          .target,
+      );
   const runner = actions
     ? {
-      GITHUB_ACTION: "pr-metrics",
-      GITHUB_API_URL: "https://api.github.com",
-      GITHUB_BASE_REF: "main",
-      GITHUB_REF: "refs/pull/42/merge",
-      GITHUB_REPOSITORY: "example/project",
-      GITHUB_REPOSITORY_OWNER: "example",
-    }
+        GITHUB_ACTION: "pr-metrics",
+        GITHUB_API_URL: "https://api.github.com",
+        GITHUB_BASE_REF: "main",
+        GITHUB_REF: "refs/pull/42/merge",
+        GITHUB_REPOSITORY: "example/project",
+        GITHUB_REPOSITORY_OWNER: "example",
+      }
     : {
-      BUILD_REPOSITORY_ID: "11111111-1111-4111-8111-111111111111",
-      BUILD_REPOSITORY_PROVIDER: azureRepos ? "TfsGit" : "GitHub",
-      BUILD_REPOSITORY_URI: "https://github.com/example/project",
-      SYSTEM_PULLREQUEST_PULLREQUESTID: azureRepos ? "42" : "123",
-      SYSTEM_PULLREQUEST_PULLREQUESTNUMBER: "42",
-      SYSTEM_PULLREQUEST_TARGETBRANCH: "refs/heads/main",
-      SYSTEM_TEAMFOUNDATIONCOLLECTIONURI: server?.url,
-      SYSTEM_TEAMPROJECT: "Project",
-    };
+        BUILD_REPOSITORY_ID: "11111111-1111-4111-8111-111111111111",
+        BUILD_REPOSITORY_PROVIDER: azureRepos ? "TfsGit" : "GitHub",
+        BUILD_REPOSITORY_URI: "https://github.com/example/project",
+        SYSTEM_PULLREQUEST_PULLREQUESTID: azureRepos ? "42" : "123",
+        SYSTEM_PULLREQUEST_PULLREQUESTNUMBER: "42",
+        SYSTEM_PULLREQUEST_TARGETBRANCH: "refs/heads/main",
+        SYSTEM_TEAMFOUNDATIONCOLLECTIONURI: server?.url,
+        SYSTEM_TEAMPROJECT: "Project",
+      };
 
   const run = async ({
     cwd = checkout.cwd,
@@ -373,8 +373,8 @@ const exercise = async (
   const replies =
     "threads" in state
       ? state.threads.flatMap((thread) =>
-        thread.comments.map(({ content }) => content),
-      )
+          thread.comments.map(({ content }) => content),
+        )
       : state.reviews.map(({ body }) => body);
   assert.ok(replies.includes("Human reply"));
 };
