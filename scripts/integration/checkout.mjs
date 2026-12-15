@@ -53,7 +53,7 @@ export const createCheckout = (root, env) => {
   write("linesToDelete.ts", 5);
   write("add.ts", 10);
   write("file.ts", 10);
-  write("fileTest.ts", 30);
+  write("file.test.ts", 30);
   write("file.ignored", 30);
   commit("Add, rename, modify, and delete files");
   git("clone", "-q", "--no-local", "--depth=1", ".", shallow);

@@ -129,8 +129,9 @@ runs the local action on the PR checkout. These checks use simulated GitHub
 responses. The separate live GitHub job still updates eligible PRs.
 
 The generated scenarios also run on `main`. GitHub tests the Azure package
-on Node.js 20 and 24 because some Azure DevOps Server agents select Node.js 20. The tests do not verify live permissions, installation of a new task, or
-which handler a particular server selects.
+on Node.js 20 and 24 because some Azure DevOps Server agents select Node.js 20.
+The tests do not verify live permissions, installation of a new task, or which
+handler a particular server selects.
 
 ## Debugging
 
