@@ -3,6 +3,7 @@
  * Licensed under the MIT License.
  */
 
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
@@ -15,6 +16,7 @@ import { join } from "node:path";
 
 export const createCheckout = (root, env) => {
   const cwd = join(root, "checkout");
+  const missingRefs = join(root, "missing-refs");
   const shallow = join(root, "shallow");
   const empty = join(root, "empty");
   mkdirSync(cwd);
@@ -56,10 +58,27 @@ export const createCheckout = (root, env) => {
   write("file.test.ts", 30);
   write("file.ignored", 30);
   commit("Add, rename, modify, and delete files");
+  git("clone", "-q", "--single-branch", ".", missingRefs);
   git("clone", "-q", "--no-local", "--depth=1", ".", shallow);
+  git(
+    "-C",
+    shallow,
+    "fetch",
+    "-q",
+    "--depth=1",
+    "origin",
+    "refs/heads/main:refs/remotes/origin/main",
+    "refs/remotes/pull/42/merge:refs/remotes/pull/42/merge",
+  );
+  // Exit 1 means no merge base; an invalid ref produces a fatal error instead.
+  assert.throws(
+    () => git("-C", shallow, "merge-base", "origin/main", "pull/42/merge"),
+    { status: 1 },
+  );
 
   return {
     cwd,
+    missingRefs,
     shallow,
     empty,
     head: () => git("rev-parse", "HEAD"),

@@ -6,6 +6,9 @@ parameters:
   - name: production
     type: boolean
     default: false
+  - name: integrationTests
+    type: boolean
+    default: false
 
 stages:
   - stage: Build
@@ -43,6 +46,9 @@ stages:
           image: ubuntu-latest
         steps:
           - template: pr-metrics-test-steps.yml
+            parameters:
+              integrationTests: ${{ parameters.integrationTests }}
+              installedTaskTest: ${{ not(parameters.production) }}
 
       - job: PRMetrics_Windows
         displayName: PR Metrics – Windows
@@ -53,6 +59,9 @@ stages:
           image: windows-latest
         steps:
           - template: pr-metrics-test-steps.yml
+            parameters:
+              integrationTests: ${{ parameters.integrationTests }}
+              installedTaskTest: ${{ not(parameters.production) }}
 
       - job: Validation
         displayName: Validation

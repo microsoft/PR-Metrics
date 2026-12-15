@@ -218,6 +218,10 @@ const exercise = async (t, actions, azureRepos) => {
         (failure, stdout, stderr) => done({ failure, output: stdout + stderr }),
       );
     });
+    assert.ok(
+      !failure?.killed && !failure?.signal,
+      `Task was terminated (${failure?.signal ?? "no signal"}).\n${output.slice(-1200)}`,
+    );
     if (server) {
       assert.deepEqual(state.errors, []);
     } else {
@@ -251,6 +255,10 @@ const exercise = async (t, actions, azureRepos) => {
       : "Could not access the Personal Access Token",
   });
   await run({ cwd: checkout.empty, error: "No Git repo present." });
+  await run({
+    cwd: checkout.missingRefs,
+    error: "Could not access sufficient Git history.",
+  });
   await run({
     cwd: checkout.shallow,
     error: "Could not access sufficient Git history.",

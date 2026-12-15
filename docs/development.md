@@ -67,20 +67,32 @@ interfaces to add additional methods, while retaining the same access pattern.
 
 ## Deploying to Azure Pipelines
 
+The Office validation pipeline does not upload a task on merges to `main` or
+write to live PRs. PR validation uses the task version already installed in
+Office. The [release pipeline][azurerelease] still publishes the signed
+Marketplace extension for normal extension updates.
+
+The steps below are for authorized administrators who need to upload a task
+directly to an Azure DevOps organization, independently of Marketplace releases.
+Run them outside PR validation.
+
 1. Acquire administrator access to the server to which you wish to deploy.
 1. Install [tfx-cli][tfxcli] using [npm][npm] via the command-line
    `npm install -g tfx-cli`.
 1. Sign in to the server using:
 
-   ```batchfile
-   tfx login --service-url https://<account>.visualstudio.com/DefaultCollection --token <PAT>
-   ```
+    ```batchfile
+    tfx login --service-url https://<account>.visualstudio.com/DefaultCollection --token <PAT>
+    ```
 
-   You can generate a PAT with at least the "Agent Pools (Read & manage)" scope
-   by following the [PAT generation instructions][tfxpat]. This will only need
-   to be performed the first time you use tfx-cli.
+    You can generate a PAT with at least the "Agent Pools (Read & manage)" scope
+    by following the [PAT generation instructions][tfxpat]. This will only need
+    to be performed the first time you use tfx-cli.
 
 1. To build and deploy, from the repository root, run `npm run deploy`.
+
+The deployment command attempts to delete the existing task before it uploads
+the replacement.
 
 ## Testing
 
@@ -123,15 +135,16 @@ PR updates. They verify line counts, titles, descriptions, labels, and
 comments across changes to files and inputs. A retry must not write anything.
 Removing an obsolete automated comment must preserve human replies.
 
-On PRs, Office runs the installed task on Ubuntu and Windows. Each agent also
-runs the candidate with the same Node.js executable. The GitHub Build job
-runs the local action on the PR checkout. These checks use simulated GitHub
+The Office PR pipeline runs the installed task on Ubuntu and Windows. Each
+agent also runs the candidate with the same Node.js executable. The GitHub Build
+job runs the local action on the PR checkout. These checks use simulated GitHub
 responses. The separate live GitHub job still updates eligible PRs.
 
-The generated scenarios also run on `main`. GitHub tests the Azure package
-on Node.js 20 and 24 because some Azure DevOps Server agents select Node.js 20.
-The tests do not verify live permissions, installation of a new task, or which
-handler a particular server selects.
+The generated scenarios also run on `main`. The Office `main` pipeline does not
+load the installed task. GitHub tests the Azure package on Node.js 20 and 24
+because some Azure DevOps Server agents select Node.js 20. The tests do not
+verify live permissions, installation of a new task, or which handler a
+particular server selects.
 
 ## Debugging
 
@@ -145,6 +158,7 @@ outputted by default irrespective of the value of the `system.debug` variable.
 
 [aaa]: https://automationpanda.com/2020/07/07/arrange-act-assert-a-pattern-for-writing-good-tests/
 [azurepipelinesrunnerinvoker]: ../src/task/src/runners/azurePipelinesRunnerInvoker.ts
+[azurerelease]: ../.azure-devops/release.yml
 [azurereposinvoker]: ../src/task/src/repos/azureReposInvoker.ts
 [contributing]: ../.github/CONTRIBUTING.md
 [dependencymanagement]: dependency-management.md

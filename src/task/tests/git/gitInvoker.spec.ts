@@ -43,11 +43,7 @@ describe("gitInvoker.ts", (): void => {
     when(
       runnerInvoker.exec(
         "git",
-        deepEqual([
-          "rev-parse",
-          "--branch",
-          "origin/develop...pull/12345/merge",
-        ]),
+        deepEqual(["merge-base", "origin/develop", "pull/12345/merge"]),
       ),
     ).thenCall(async (): Promise<ExecOutput> => {
       const testCommitId = "7235cb16e5e6ac83e3cbecae66bab557e9e2cee6";
@@ -627,24 +623,20 @@ describe("gitInvoker.ts", (): void => {
       });
     }
 
-    it("should return false when the Git history is unavailable", async (): Promise<void> => {
+    it("should return false when there is no merge base", async (): Promise<void> => {
       // Arrange
       when(
         runnerInvoker.exec(
           "git",
-          deepEqual([
-            "rev-parse",
-            "--branch",
-            "origin/develop...pull/12345/merge",
-          ]),
+          deepEqual(["merge-base", "origin/develop", "pull/12345/merge"]),
         ),
-      ).thenCall(async (): Promise<ExecOutput> =>
-        Promise.resolve({
-          exitCode: 1,
-          stderr:
-            "fatal: ambiguous argument 'origin/develop...pull/12345/merge': unknown revision or path not in the working tree.\n",
-          stdout: "",
-        }),
+      ).thenCall(
+        async (): Promise<ExecOutput> =>
+          Promise.resolve({
+            exitCode: 1,
+            stderr: "",
+            stdout: "",
+          }),
       );
       const gitInvoker: GitInvoker = new GitInvoker(
         instance(logger),
