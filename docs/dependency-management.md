@@ -115,7 +115,7 @@ Actions dependency lockfile. Do not edit the generated workflow by hand.
 Install the pinned compiler once:
 
 ```bash
-gh extension install github/gh-aw --pin v1.0.1
+gh extension install github/gh-aw --pin v1.4.8
 ```
 
 The automated refresh installs the selected pinned compiler in its agent

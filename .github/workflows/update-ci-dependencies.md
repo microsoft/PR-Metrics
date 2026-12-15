@@ -15,11 +15,12 @@ on:
   workflow_dispatch: null
 
 if: >-
-  github.ref == 'refs/heads/main' &&
+  (github.ref == 'refs/heads/fix/ci-dependency-redaction' && github.event_name == 'workflow_dispatch') ||
+  (github.ref == 'refs/heads/main' &&
   (github.event_name == 'workflow_dispatch' ||
   (github.event.workflow_run.conclusion == 'success' &&
   github.event.workflow_run.event == 'workflow_dispatch' &&
-  github.event.workflow_run.head_repository.full_name == github.repository))
+  github.event.workflow_run.head_repository.full_name == github.repository)))
 
 permissions:
   actions: read
@@ -72,12 +73,12 @@ pre-steps:
 steps:
   - name: Install Workflow Maintenance Tools
     run: |
-      gh extension install github/gh-aw --pin v1.0.1
+      gh extension install github/gh-aw --pin v1.4.8
     env:
       GH_TOKEN: ${{ github.token }}
 
 safe-outputs:
-  environment: app-publishing
+  environment: ${{ github.ref == 'refs/heads/main' && 'app-publishing' || 'ci-redaction-test' }}
   push-to-pull-request-branch:
     target: "*"
     required-labels:
@@ -102,7 +103,10 @@ safe-outputs:
     report-as-issue: false
 
 jobs:
+  conclusion:
+    if: github.ref == 'refs/heads/main'
   safe_outputs:
+    if: github.ref == 'refs/heads/main'
     permissions:
       contents: read
     pre-steps:
