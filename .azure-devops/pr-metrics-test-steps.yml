@@ -40,12 +40,14 @@ steps:
 
       $task = Get-Content -LiteralPath ./release/task/task.json -Raw | ConvertFrom-Json
       $target = Join-Path -Path ./release/task -ChildPath $task.execution.Node24.target
+      # Set the input after the PowerShell task clears INPUT_* variables.
+      $env:INPUT_FILEMATCHINGPATTERNS = $env:PR_METRICS_FILE_MATCHING_PATTERNS
       & $env:PRMETRICSTASKNODE --import ./scripts/integration/github.mjs $target
     displayName: PR Metrics – Candidate Task
     condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
     env:
       PR_METRICS_ACCESS_TOKEN: fixture
-      INPUT_FILEMATCHINGPATTERNS: |
+      PR_METRICS_FILE_MATCHING_PATTERNS: |
         **/*
         !dist/*
         !package-lock.json
