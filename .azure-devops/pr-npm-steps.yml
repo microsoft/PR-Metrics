@@ -2,9 +2,16 @@
 # Licensed under the MIT License.
 
 ---
+parameters:
+  - name: fullHistory
+    type: boolean
+    default: false
+
 steps:
   - checkout: self
     displayName: Checkout
+    ${{ if parameters.fullHistory }}:
+      fetchDepth: 0
     persistCredentials: false
 
   - task: UseNode@1

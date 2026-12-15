@@ -6,6 +6,9 @@ parameters:
   - name: production
     type: boolean
     default: false
+  - name: testInstance
+    type: boolean
+    default: false
 
 stages:
   - stage: Build
@@ -111,12 +114,17 @@ stages:
         ${{ else }}:
           steps:
             - template: pr-npm-steps.yml
+              parameters:
+                fullHistory: ${{ parameters.testInstance }}
 
             - task: Npm@1
               displayName: npm – Test
               inputs:
                 command: custom
                 customCommand: run test:fast
+
+            - ${{ if parameters.testInstance }}:
+                - template: pr-metrics-test-steps.yml
 
       - job: PRMetrics_Windows
         displayName: PR Metrics – Windows
@@ -133,12 +141,17 @@ stages:
         ${{ else }}:
           steps:
             - template: pr-npm-steps.yml
+              parameters:
+                fullHistory: ${{ parameters.testInstance }}
 
             - task: Npm@1
               displayName: npm – Test
               inputs:
                 command: custom
                 customCommand: run test:fast
+
+            - ${{ if parameters.testInstance }}:
+                - template: pr-metrics-test-steps.yml
 
       - job: Validation
         displayName: Validation

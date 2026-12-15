@@ -1,0 +1,39 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
+---
+steps:
+  - task: Npm@1
+    displayName: npm – Build Azure Task Candidate
+    inputs:
+      command: custom
+      customCommand: run build:release:no-install
+
+  - task: PRMetrics@1
+    displayName: PR Metrics – Installed Task
+    inputs:
+      FileMatchingPatterns: |
+        **/*
+        !dist/*
+        !package-lock.json
+    env:
+      NODE_OPTIONS: --import=./.azure-devops/github-fixture.mjs
+      PR_METRICS_ACCESS_TOKEN: fixture
+
+  # Use the agent's task runtime, not the Node version on PATH.
+  - pwsh: |
+      if (-not $env:PRMETRICSTASKNODE)
+      {
+        throw 'The installed task did not complete the expected PR updates.'
+      }
+
+      $task = Get-Content -LiteralPath ./release/task/task.json -Raw | ConvertFrom-Json
+      $target = Join-Path -Path ./release/task -ChildPath $task.execution.Node24.target
+      & $env:PRMETRICSTASKNODE --import ./.azure-devops/github-fixture.mjs $target
+    displayName: PR Metrics – Candidate Task
+    env:
+      PR_METRICS_ACCESS_TOKEN: fixture
+      INPUT_FILEMATCHINGPATTERNS: |
+        **/*
+        !dist/*
+        !package-lock.json
