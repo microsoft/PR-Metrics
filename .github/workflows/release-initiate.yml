@@ -77,26 +77,13 @@ jobs:
           name: ${{ needs.dependencies.outputs.artifact-name }}
           path: ${{ runner.temp }}/release-dependencies
 
-      # Only promote manifests, never executable files from the dependency job.
       - name: Apply Dependency Manifests
-        run: |-
-          foreach ($file in @('package.json', 'package-lock.json'))
-          {
-              Copy-Item -LiteralPath (Join-Path -Path $env:DEPENDENCY_DIRECTORY -ChildPath $file) -Destination $file
-          }
+        run: .github/workflow-scripts/Copy-DependencyManifests.ps1
         env:
           DEPENDENCY_DIRECTORY: ${{ runner.temp }}/release-dependencies
 
       - name: Version Number – Read
-        run: |-
-          $release = Get-Content -Path '.github/release-version.json' -Raw | ConvertFrom-Json
-          $major = [int] $release.major
-          $minor = [int] $release.minor
-          $patch = [int] $release.patch
-          "major=$major" >> $Env:GITHUB_ENV
-          "minor=$minor" >> $Env:GITHUB_ENV
-          "patch=$patch" >> $Env:GITHUB_ENV
-          "version=$major.$minor.$patch" >> $Env:GITHUB_ENV
+        run: .github/workflow-scripts/Read-ReleaseVersion.ps1
 
       - name: Version Number – Update
         run: >-
