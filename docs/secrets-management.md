@@ -14,13 +14,12 @@ pipelines.
   installation token minted at job start for operations requiring elevated
   permissions on `microsoft/PR-Metrics`. Trusted GitHub Actions jobs use
   `actions/create-github-app-token` with the `APP_PRIVATE_KEY` secret from the
-  `app-publishing` environment. Each job requests only the permissions it
-  needs, e.g., `contents: write` for branch pushes.
+  `app-publishing` environment. Each job requests only the permissions it needs,
+  e.g., `contents: write` for branch pushes.
 - **`PR_METRICS_ACCESS_TOKEN`**: Access token passed to the PR Metrics action.
   The live GitHub Actions job uses its limited native `GITHUB_TOKEN`.
-  Integration tests use a dummy value and simulated repository APIs.
-  Azure PR validation must not have access to the production signing service
-  connection.
+  Integration tests use a dummy value and simulated repository APIs. Azure PR
+  validation must not have access to the production signing service connection.
 - **ESRP service connection**: Code signing for Azure DevOps marketplace
   releases. Azure DevOps pipeline-scoped.
 
@@ -109,10 +108,10 @@ controller withdraws its review if the head changes during submission.
   No manual rotation is required.
 - **App installation tokens**: Minted per job with a one-hour lifetime and
   discarded at job end. No standing token exists to rotate.
-- **App signing key**: Generate a new key in the GitHub App settings and
-  replace `APP_PRIVATE_KEY` in `app-publishing`. Verify the replacement in
-  a live run before revoking the superseded key. Rotate at least quarterly
-  or immediately on suspected compromise.
+- **App signing key**: Generate a new key in the GitHub App settings and replace
+  `APP_PRIVATE_KEY` in `app-publishing`. Verify the replacement in a live run
+  before revoking the superseded key. Rotate at least quarterly or immediately
+  on suspected compromise.
 - **ESRP Credentials**: Managed by the Microsoft ESRP service and rotated
   according to Microsoft's internal policies.
 

@@ -69,8 +69,8 @@ interfaces to add additional methods, while retaining the same access pattern.
 
 The Office validation pipeline does not upload a task on merges to `main` or
 write to live PRs. PR validation uses the task version already installed in
-Office. The [release pipeline][azurerelease] still publishes the signed
-Marketplace extension for normal extension updates.
+Office. The [release pipeline][azurerelease] publishes the signed Marketplace
+extension for extension updates.
 
 The steps below are for authorized administrators who need to upload a task
 directly to an Azure DevOps organization, independently of Marketplace releases.
@@ -119,25 +119,25 @@ PR to be merged.
 
 ### Integration Tests
 
-After `npm ci`, run `npm run test:integration` from the repository root.
-The command rebuilds `dist` and `release` and runs the packaged code. To test
-an existing build, use `node scripts/integration/run.mjs github` or
-`node scripts/integration/run.mjs azure`. No deployment or token is needed.
+After `npm ci`, run `npm run test:integration` from the repository root. The
+command rebuilds `dist` and `release` and runs the packaged code. To test an
+existing build, use `node scripts/integration/run.mjs github` or
+`node scripts/integration/run.mjs azure`. No deployment or token is required.
 
-The [integration suite][integration] creates temporary Git repositories and
-runs each scenario in a new process. It tests GitHub Actions with GitHub and
-Azure Pipelines with both GitHub and Azure Repos. A GitHub fixture intercepts
-HTTP requests. A local Azure Repos server handles SDK route discovery and PR
+The [integration suite][integration] creates temporary Git repositories and runs
+each scenario in a new process. It tests GitHub Actions with GitHub and Azure
+Pipelines with both GitHub and Azure Repos. A GitHub fixture intercepts HTTP
+requests. A local Azure Repos server handles SDK route discovery and PR
 requests. Each fixture retains the PR state across runs.
 
-The tests check skips, missing sources, shallow history, access errors, and
-PR updates. They verify line counts, titles, descriptions, labels, and
-comments across changes to files and inputs. A retry must not write anything.
-Removing an obsolete automated comment must preserve human replies.
+The tests check skips, missing sources, shallow history, access errors, and PR
+updates. They verify line counts, titles, descriptions, labels, and comments
+across changes to files and inputs. A retry must not write anything. Removing an
+obsolete automated comment must preserve human replies.
 
-The Office PR pipeline runs the installed task on Ubuntu and Windows. Each
-agent also runs the candidate with the same Node.js executable. The GitHub Build
-job runs the local action on the PR checkout. These checks use simulated GitHub
+The Office PR pipeline runs the installed task on Ubuntu and Windows. Each agent
+also runs the candidate with the same Node.js executable. The GitHub Build job
+runs the local action on the PR checkout. These checks use simulated GitHub
 responses. The separate live GitHub job still updates eligible PRs.
 
 The generated scenarios also run on `main`. The Office `main` pipeline does not

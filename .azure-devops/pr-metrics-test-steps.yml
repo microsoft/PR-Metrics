@@ -52,4 +52,4 @@ steps:
                 !package-lock.json
 
       - script: node scripts/integration/run.mjs azure
-        displayName: PR Metrics – Azure integration tests
+        displayName: PR Metrics – Azure Integration Tests
