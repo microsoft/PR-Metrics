@@ -67,10 +67,10 @@ interfaces to add additional methods, while retaining the same access pattern.
 
 ## Deploying to Azure Pipelines
 
-The Office validation pipeline does not upload a task on merges to `main` or
-write to live PRs. PR validation uses the task version already installed in
-Office. The [release pipeline][azurerelease] publishes the signed Marketplace
-extension for extension updates.
+The Azure Pipelines validation jobs do not upload a task on merges to `main` or
+write to live PRs. PR validation uses the task version already installed in the
+Azure DevOps organization. The [release pipeline][azurerelease] publishes the
+signed Marketplace extension.
 
 The steps below are for authorized administrators who need to upload a task
 directly to an Azure DevOps organization, independently of Marketplace releases.
@@ -135,16 +135,16 @@ updates. They verify line counts, titles, descriptions, labels, and comments
 across changes to files and inputs. A retry must not write anything. Removing an
 obsolete automated comment must preserve human replies.
 
-The Office PR pipeline runs the installed task on Ubuntu and Windows. Each agent
-also runs the candidate with the same Node.js executable. The GitHub Build job
-runs the local action on the PR checkout. These checks use simulated GitHub
+The Azure Pipelines PR build runs the installed task on Ubuntu and Windows. Each
+agent also runs the candidate with the same Node.js executable. The GitHub Build
+job runs the local action on the PR checkout. These checks use simulated GitHub
 responses. The separate live GitHub job still updates eligible PRs.
 
-The generated scenarios also run on `main`. The Office `main` pipeline does not
-load the installed task. GitHub tests the Azure package on Node.js 20 and 24
-because some Azure DevOps Server agents select Node.js 20. The tests do not
-verify live permissions, installation of a new task, or which handler a
-particular server selects.
+The Azure Pipelines `main` build runs the simulated scenarios without loading
+the installed task. GitHub tests the Azure package on Node.js 20 and 24 because
+some Azure DevOps Server agents select Node.js 20. The tests do not verify live
+permissions, installation of a new task, or which handler a particular server
+selects.
 
 ## Debugging
 
