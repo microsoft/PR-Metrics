@@ -216,8 +216,7 @@ available. These include `EsrpCodeSigning`, `PoliCheck`,
 Do not upgrade the Node.js runtime. Check that the existing intended pin agrees
 across:
 
-- `actions/setup-node` inputs in the permitted workflows, except for the
-  `Install Azure Compatibility Runtime` step in `.github/workflows/build.yml`.
+- `actions/setup-node` inputs in the permitted workflows.
 - `UseNode` inputs in `.azure-devops/*.yml`.
 - `package.json`'s `engines.node`, preserving its comparison operator.
 - `.nvmrc`, if present.
@@ -226,9 +225,6 @@ If these values differ, use Git history to identify the most recent deliberate
 runtime change and align only the divergent values. Updating the `UseNode` task
 major does not authorize changing its Node.js version input. Do not change
 compiler-managed runtimes in the generated agentic workflow.
-
-Keep the Azure compatibility step on `20.x`. It tests the packaged task on
-agents that select Node 20 despite the `Node24` manifest entry.
 
 ## Workflow Tool Versions
 

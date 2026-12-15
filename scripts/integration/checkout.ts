@@ -3,8 +3,6 @@
  * Licensed under the MIT License.
  */
 
-import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
   mkdirSync,
@@ -12,25 +10,47 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
-export const createCheckout = (root, env) => {
+interface Checkout {
+  addParameters: () => void;
+  cwd: string;
+  diff: () => string;
+  empty: string;
+  head: () => string;
+  missingRefs: string;
+  removeFile: () => void;
+  shallow: string;
+}
+
+// Build the same PR history for every runner so the scenarios can share their expected metrics.
+export const createCheckout = (
+  root: string,
+  env: typeof process.env,
+): Checkout => {
   const cwd = join(root, "checkout");
   const missingRefs = join(root, "missing-refs");
   const shallow = join(root, "shallow");
   const empty = join(root, "empty");
   mkdirSync(cwd);
   mkdirSync(empty);
-  const git = (...args) =>
-    execFileSync("git", args, { cwd, env, encoding: "utf8" }).trimEnd();
-  const write = (path, count) =>
+  const git = (...args: string[]): string =>
+    execFileSync("git", args, { cwd, encoding: "utf8", env }).trimEnd();
+  const write = (path: string, count: number): void =>
     writeFileSync(
       join(cwd, path),
-      Array.from({ length: count }, (_, i) => `// ${path} ${i}\n`).join(""),
+      Array.from(
+        { length: count },
+        (_value, index) => `// ${path} ${index}\n`,
+      ).join(""),
     );
-  const commit = (message) => {
+  const commit = (message: string): void => {
     git("add", "-A");
     git("commit", "-qm", message);
+
+    // Keep the synthetic PR ref at the latest fixture commit; no remote PR is needed.
     git("update-ref", "refs/remotes/pull/42/merge", "HEAD");
   };
 
@@ -58,6 +78,8 @@ export const createCheckout = (root, env) => {
   write("file.test.ts", 30);
   write("file.ignored", 30);
   commit("Add, rename, modify, and delete files");
+
+  // The full clone lacks the expected refs. The shallow clone has both refs but lacks their common history.
   git("clone", "-q", "--single-branch", ".", missingRefs);
   git("clone", "-q", "--no-local", "--depth=1", ".", shallow);
   git(
@@ -77,21 +99,21 @@ export const createCheckout = (root, env) => {
   );
 
   return {
-    cwd,
-    missingRefs,
-    shallow,
-    empty,
-    head: () => git("rev-parse", "HEAD"),
-    diff: () => git("diff", "origin/main...HEAD"),
-    addParameters() {
+    addParameters(): void {
       write("pipeline.yaml", 12);
       writeFileSync(join(cwd, "binary.png"), Buffer.from([0, 1, 2]));
       commit("Add configuration and binary");
     },
-    removeFile() {
+    cwd,
+    diff: (): string => git("diff", "origin/main...HEAD"),
+    empty,
+    head: (): string => git("rev-parse", "HEAD"),
+    missingRefs,
+    removeFile(): void {
       unlinkSync(join(cwd, "add.ts"));
       write("pipeline.yaml", 13);
       commit("Remove an excluded file and change configuration");
     },
+    shallow,
   };
 };

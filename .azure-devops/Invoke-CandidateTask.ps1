@@ -13,6 +13,12 @@ if (-not $env:PRMETRICSTASKNODE)
 $task = Get-Content -LiteralPath './release/task/task.json' -Raw | ConvertFrom-Json
 $target = Join-Path -Path './release/task' -ChildPath $task.execution.Node24.target
 
+$nodeVersion = & $env:PRMETRICSTASKNODE --version
+if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v24\.')
+{
+    throw "The Azure task manifest requires Node.js 24. The agent selected '$nodeVersion'."
+}
+
 # Set the input after the PowerShell task clears INPUT_* variables.
 $env:INPUT_FILEMATCHINGPATTERNS = $env:PR_METRICS_FILE_MATCHING_PATTERNS
-& $env:PRMETRICSTASKNODE --import './scripts/integration/github.mjs' $target
+& $env:PRMETRICSTASKNODE --import './scripts/integration/github.ts' $target

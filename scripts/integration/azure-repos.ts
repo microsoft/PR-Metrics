@@ -3,8 +3,12 @@
  * Licensed under the MIT License.
  */
 
+import {
+  type IncomingMessage,
+  type ServerResponse,
+  createServer,
+} from "node:http";
 import { once } from "node:events";
-import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
 
 const git = "/Project/_apis/git";
@@ -13,13 +17,72 @@ const pullRequest = `${git}/repositories/${repository}/pullRequests/42`;
 const template =
   "{project}/_apis/git/repositories/{repositoryId}/pullRequests/{pullRequestId}";
 
+interface FilePosition {
+  line: number;
+  offset: number;
+}
+
+interface ThreadContext {
+  filePath: string;
+  leftFileStart?: FilePosition;
+  rightFileStart?: FilePosition;
+}
+
+interface AzureComment {
+  content?: string;
+  id: number;
+  isDeleted?: boolean;
+}
+
+interface Thread {
+  comments: AzureComment[];
+  id: number;
+  status: number;
+  threadContext: ThreadContext | null;
+}
+
+export interface AzureState {
+  denied: boolean;
+  description: string;
+  errors: string[];
+  labels: string[];
+  threads: Thread[];
+  title: string;
+  writes: { body: unknown; method: string; path: string }[];
+}
+
+interface AzureMutation {
+  comments?: { content: string }[];
+  content?: string;
+  description?: string;
+  name?: string;
+  status?: number;
+  threadContext?: ThreadContext;
+  title?: string;
+}
+
+interface AzureServer {
+  close: () => Promise<void>;
+  state: AzureState;
+  url: string;
+}
+
 // The SDK looks up each route by resource ID before it sends the request.
-const location = (id, routeTemplate) => ({
+const location = (
+  id: string,
+  routeTemplate: string,
+): {
+  id: string;
+  maxVersion: string;
+  releasedVersion: string;
+  resourceVersion: number;
+  routeTemplate: string;
+} => ({
   id,
-  routeTemplate,
-  releasedVersion: "7.1",
   maxVersion: "7.2",
+  releasedVersion: "7.1",
   resourceVersion: 2,
+  routeTemplate,
 });
 
 const gitRoutes = [
@@ -42,10 +105,26 @@ const gitRoutes = [
   ),
 ];
 
-const list = (value) => ({ count: value.length, value });
-const details = ({ title, description }) => ({ title, description });
+const list = <T>(value: T[]): { count: number; value: T[] } => ({
+  count: value.length,
+  value,
+});
+const details = ({
+  description,
+  title,
+}: AzureState): Pick<AzureState, "description" | "title"> => ({
+  description,
+  title,
+});
 
-const mutate = (state, method, path, body, nextThreadId) => {
+// Save writes in memory so the next run sees the PR as the previous run left it.
+const mutate = (
+  state: AzureState,
+  method: string,
+  path: string,
+  body: AzureMutation,
+  nextThreadId: () => number,
+): unknown => {
   if (
     method === "PATCH" &&
     path === pullRequest &&
@@ -75,7 +154,7 @@ const mutate = (state, method, path, body, nextThreadId) => {
     const index = state.labels.indexOf(name);
     if (index !== -1) {
       state.labels.splice(index, 1);
-      return;
+      return undefined;
     }
   }
 
@@ -83,14 +162,14 @@ const mutate = (state, method, path, body, nextThreadId) => {
     method === "POST" &&
     path === `${pullRequest}/threads` &&
     typeof body.comments?.[0]?.content === "string" &&
-    [1, 4].includes(body.status)
+    (body.status === 1 || body.status === 4)
   ) {
     const thread = {
-      id: nextThreadId(),
       comments: body.comments.map(({ content }, index) => ({
-        id: index + 1,
         content,
+        id: index + 1,
       })),
+      id: nextThreadId(),
       status: body.status,
       threadContext: body.threadContext ?? null,
     };
@@ -103,7 +182,7 @@ const mutate = (state, method, path, body, nextThreadId) => {
     if (
       method === "PATCH" &&
       path === threadPath &&
-      [1, 4].includes(body.status)
+      (body.status === 1 || body.status === 4)
     ) {
       thread.status = body.status;
       return thread;
@@ -112,7 +191,7 @@ const mutate = (state, method, path, body, nextThreadId) => {
     const comment = thread.comments.find(
       ({ id }) => path === `${threadPath}/comments/${id}`,
     );
-    if (!comment || comment.isDeleted) {
+    if (!comment || comment.isDeleted === true) {
       continue;
     }
 
@@ -125,39 +204,45 @@ const mutate = (state, method, path, body, nextThreadId) => {
       // Keep a deleted root in place so a reply cannot become the root.
       comment.isDeleted = true;
       delete comment.content;
-      if (thread.comments.every(({ isDeleted }) => isDeleted)) {
+      if (thread.comments.every(({ isDeleted }) => isDeleted === true)) {
         state.threads.splice(state.threads.indexOf(thread), 1);
       }
 
-      return;
+      return undefined;
     }
   }
 
   throw new Error("Unexpected mutation");
 };
 
-export const startAzureRepos = async () => {
-  const state = {
-    title: "Fixture",
+// Use a loopback server so the real Azure Repos SDK can perform route discovery and send HTTP requests.
+export const startAzureRepos = async (): Promise<AzureServer> => {
+  const state: AzureState = {
+    denied: false,
     description: "",
+    errors: [],
     labels: [],
     threads: [],
+    title: "Fixture",
     writes: [],
-    denied: false,
-    errors: [],
   };
 
+  // Do not reuse a thread ID after deletion; later assertions distinguish old and new threads.
   let lastThreadId = 0;
-  const nextThreadId = () => {
+  const nextThreadId = (): number => {
     lastThreadId =
       Math.max(lastThreadId, ...state.threads.map(({ id }) => id)) + 1;
     return lastThreadId;
   };
 
-  const server = createServer(async (request, response) => {
-    const { method } = request;
-    const path = new URL(request.url, url).pathname;
-    const send = (value, status = 200) => {
+  const handle = async (
+    request: IncomingMessage,
+    response: ServerResponse,
+    url: string,
+  ): Promise<void> => {
+    const method = request.method ?? "";
+    const path = new URL(request.url ?? "", url).pathname;
+    const send = (value: unknown, status = 200): void => {
       response.writeHead(status, { "Content-Type": "application/json" });
       response.end(JSON.stringify(value));
     };
@@ -203,27 +288,38 @@ export const startAzureRepos = async () => {
       }
 
       if (["POST", "PATCH", "DELETE"].includes(method)) {
-        const body = JSON.parse((await text(request)) || "null");
+        const body = JSON.parse((await text(request)) || "{}") as AzureMutation;
         const result = mutate(state, method, path, body, nextThreadId);
-        state.writes.push({ method, path, body });
+        state.writes.push({ body, method, path });
         return send(result, result === undefined ? 204 : 200);
       }
 
       throw new Error("Unexpected request");
     } catch (error) {
-      const message = `${method} ${path}: ${error.message}`;
+      const message = `${method} ${path}: ${error instanceof Error ? error.message : String(error)}`;
       state.errors.push(message);
-      send({ message }, 400);
+      return send({ message }, 400);
     }
+  };
+  let url = "";
+  const server = createServer((request, response) => {
+    handle(request, response, url).catch((error: unknown) => {
+      state.errors.push(String(error));
+      response.destroy();
+    });
   });
 
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  const url = `http://127.0.0.1:${server.address().port}/`;
-  const close = async () => {
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("Fixture server did not bind to a TCP port.");
+  }
+  url = `http://127.0.0.1:${address.port}/`;
+  const close = async (): Promise<void> => {
     server.close();
     await once(server, "close");
   };
 
-  return { url, state, close };
+  return { close, state, url };
 };

@@ -120,9 +120,11 @@ PR to be merged.
 ### Integration Tests
 
 After `npm ci`, run `npm run test:integration` from the repository root. The
-command rebuilds `dist` and `release` and runs the packaged code. To test an
-existing build, use `node scripts/integration/run.mjs github` or
-`node scripts/integration/run.mjs azure`. No deployment or token is required.
+command type-checks the integration scripts, rebuilds `dist` and `release`, and
+runs the packaged code. To test an existing build, use
+`node scripts/integration/run.ts github` or
+`node scripts/integration/run.ts azure`. Node.js 24 runs the TypeScript scripts
+directly. No deployment or token is required.
 
 The [integration suite][integration] creates temporary Git repositories and runs
 each scenario in a new process. It tests GitHub Actions with GitHub and Azure
@@ -141,10 +143,9 @@ job runs the local action on the PR checkout. These checks use simulated GitHub
 responses. The separate live GitHub job still updates eligible PRs.
 
 The Azure Pipelines `main` build runs the simulated scenarios without loading
-the installed task. GitHub tests the Azure package on Node.js 20 and 24 because
-some Azure DevOps Server agents select Node.js 20. The tests do not verify live
-permissions, installation of a new task, or which handler a particular server
-selects.
+the installed task. GitHub Actions tests both packages on Node.js 24, the
+runtime declared in both manifests. The tests do not verify live permissions,
+installation of a new task, or handler selection on other Azure DevOps servers.
 
 ## Debugging
 
@@ -166,7 +167,7 @@ outputted by default irrespective of the value of the `system.debug` variable.
 [eslint]: https://eslint.org/
 [githubreposinvoker]: ../src/task/src/repos/gitHubReposInvoker.ts
 [githubrunnerinvoker]: ../src/task/src/runners/gitHubRunnerInvoker.ts
-[integration]: ../scripts/integration/run.mjs
+[integration]: ../scripts/integration/run.ts
 [mocha]: https://mochajs.org/
 [npm]: https://www.npmjs.com/
 [npmrc]: https://github.com/microsoft/PR-Metrics/blob/main/.npmrc

@@ -28,6 +28,7 @@ export default tseslint.config(
         project: [
           "./src/task/tsconfig.json",
           "./src/task/tsconfig.test.json",
+          "./scripts/tsconfig.json",
         ],
       },
     },
@@ -350,11 +351,23 @@ export default tseslint.config(
     },
   },
   {
-    files: ["**/*.spec.ts"],
+    files: ["**/*.spec.ts", "scripts/integration/*.ts"],
     rules: {
       "@typescript-eslint/no-confusing-void-expression": "off",
       "@typescript-eslint/no-magic-numbers": "off",
       "no-undefined": "off",
+    },
+  },
+  {
+    files: ["scripts/integration/*.ts"],
+    rules: {
+      // Fixtures mirror API field names, route requests, and format exact metrics.
+      "@typescript-eslint/naming-convention": "off",
+      "@typescript-eslint/restrict-template-expressions": [
+        "error",
+        { allowNumber: true },
+      ],
+      complexity: ["error", 35],
     },
   },
 );

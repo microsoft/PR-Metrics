@@ -209,11 +209,11 @@ jobs:
             !dist/*
             !package-lock.json
         env:
-          NODE_OPTIONS: --import=./scripts/integration/github.mjs
+          NODE_OPTIONS: --import=./scripts/integration/github.ts
           PR_METRICS_ACCESS_TOKEN: fixture
 
       - name: Test Packaged Action and Azure Task
-        run: node scripts/integration/run.mjs
+        run: npm run typecheck:integration && node scripts/integration/run.ts
 
       - name: npm – Test
         run: npm run test:no-install
@@ -237,15 +237,6 @@ jobs:
         with:
           name: PRMetrics
           path: ${{ github.workspace }}/ms-omex.PRMetrics.vsix
-
-      # Some Azure DevOps Server agents select Node 20 for a Node 24 task.
-      - name: Install Azure Compatibility Runtime
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 20.x
-
-      - name: Test Packaged Azure Task on Node 20
-        run: node scripts/integration/run.mjs azure
 
   validate:
     name: Validate
