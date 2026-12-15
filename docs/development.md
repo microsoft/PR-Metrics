@@ -107,7 +107,7 @@ Test validation and static analysis will be automatically performed whenever a
 PR is opened against the `main` branch. These validations must succeed for the
 PR to be merged.
 
-On Office-test2, the PR Test pipeline runs the installed Azure Pipelines task
+In Office, the PR pipeline runs the installed Azure Pipelines task
 on Ubuntu and Windows. Each agent then runs the PR's release package with the
 same Node.js executable. Both runs use the PR checkout and a GitHub API fixture
 that checks for title, comment, and label updates. The checks do not deploy

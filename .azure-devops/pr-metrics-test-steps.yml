@@ -3,6 +3,16 @@
 
 ---
 steps:
+  - template: pr-npm-steps.yml
+    parameters:
+      fullHistory: true
+
+  - task: Npm@1
+    displayName: npm – Test
+    inputs:
+      command: custom
+      customCommand: run test:fast
+
   - task: Npm@1
     displayName: npm – Build Azure Task Candidate
     inputs:
@@ -11,6 +21,7 @@ steps:
 
   - task: PRMetrics@1
     displayName: PR Metrics – Installed Task
+    condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
     inputs:
       FileMatchingPatterns: |
         **/*
@@ -31,6 +42,7 @@ steps:
       $target = Join-Path -Path ./release/task -ChildPath $task.execution.Node24.target
       & $env:PRMETRICSTASKNODE --import ./.azure-devops/github-fixture.mjs $target
     displayName: PR Metrics – Candidate Task
+    condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
     env:
       PR_METRICS_ACCESS_TOKEN: fixture
       INPUT_FILEMATCHINGPATTERNS: |

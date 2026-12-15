@@ -13,7 +13,6 @@ pr: none
 variables:
   - name: tags
     value: production, multi-phased
-  - group: PR Metrics
 
 resources:
   repositories:
