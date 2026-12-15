@@ -81,13 +81,13 @@ Run them outside PR validation.
    `npm install -g tfx-cli`.
 1. Sign in to the server using:
 
-    ```batchfile
-    tfx login --service-url https://<account>.visualstudio.com/DefaultCollection --token <PAT>
-    ```
+   ```batchfile
+   tfx login --service-url https://<account>.visualstudio.com/DefaultCollection --token <PAT>
+   ```
 
-    You can generate a PAT with at least the "Agent Pools (Read & manage)" scope
-    by following the [PAT generation instructions][tfxpat]. This will only need
-    to be performed the first time you use tfx-cli.
+   You can generate a PAT with at least the "Agent Pools (Read & manage)" scope
+   by following the [PAT generation instructions][tfxpat]. This will only need
+   to be performed the first time you use tfx-cli.
 
 1. To build and deploy, from the repository root, run `npm run deploy`.
 

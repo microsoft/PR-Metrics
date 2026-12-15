@@ -630,13 +630,12 @@ describe("gitInvoker.ts", (): void => {
           "git",
           deepEqual(["merge-base", "origin/develop", "pull/12345/merge"]),
         ),
-      ).thenCall(
-        async (): Promise<ExecOutput> =>
-          Promise.resolve({
-            exitCode: 1,
-            stderr: "",
-            stdout: "",
-          }),
+      ).thenCall(async (): Promise<ExecOutput> =>
+        Promise.resolve({
+          exitCode: 1,
+          stderr: "",
+          stdout: "",
+        }),
       );
       const gitInvoker: GitInvoker = new GitInvoker(
         instance(logger),
