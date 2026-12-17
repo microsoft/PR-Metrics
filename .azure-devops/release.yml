@@ -2,13 +2,7 @@
 # Licensed under the MIT License.
 
 ---
-trigger:
-  branches:
-    include:
-      - main
-  paths:
-    include:
-      - .github/release-publish-trigger.txt
+trigger: none
 
 pr: none
 
@@ -44,7 +38,7 @@ extends:
     stages:
       - stage: Release
         displayName: Release
-        condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
+        condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/release/v1.8.5'), eq(variables['Build.Reason'], 'Manual'))
         jobs:
           - job: Checks
             pool:
@@ -139,13 +133,12 @@ extends:
                     ]
                   SessionTimeout: 30
 
-              - task: AzureCLI@3
+              - task: PublishAzureDevOpsExtension@5
                 displayName: Release – Publish
                 inputs:
-                  connectionType: azureRM
-                  azureSubscription: PR Metrics
-                  scriptType: pscore
-                  scriptLocation: inlineScript
-                  inlineScript: |
-                    $AccessToken = az account get-access-token --query accessToken --resource 499b84ac-1321-427f-aa17-267ca6975798 -o tsv
-                    npx tfx extension publish --service-url https://marketplace.visualstudio.com/ --token $AccessToken --vsix ms-omex.PRMetrics.vsix
+                  connectTo: AzureRM
+                  connectedServiceNameAzureRM: PR Metrics
+                  fileType: vsix
+                  vsixFile: $(Build.SourcesDirectory)/ms-omex.PRMetrics.vsix
+                  updateTasksVersion: false
+                  updateTasksId: false

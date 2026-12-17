@@ -9,9 +9,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-if ($env:BUILD_SOURCEBRANCH -cne 'refs/heads/main' -or $env:BUILD_REASON -ceq 'PullRequest')
+if ($env:BUILD_SOURCEBRANCH -cne 'refs/heads/release/v1.8.5' -or $env:BUILD_REASON -cne 'Manual')
 {
-    throw 'Marketplace publishing requires the main branch and a non-PR run.'
+    throw 'This Marketplace retry requires a manual run on release/v1.8.5.'
 }
 
 if ($env:BUILD_REPOSITORY_NAME -ine 'microsoft/PR-Metrics')
@@ -21,9 +21,9 @@ if ($env:BUILD_REPOSITORY_NAME -ine 'microsoft/PR-Metrics')
 
 $markerPath = Join-Path -Path $RepositoryDirectory -ChildPath '.github' -AdditionalChildPath 'release-publish-trigger.txt'
 $version = (Get-Content -LiteralPath $markerPath -Raw).Trim()
-if ($version -cnotmatch '\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z')
+if ($version -cne '1.8.5')
 {
-    throw 'The release marker must contain one stable version in Major.Minor.Patch format.'
+    throw 'This Marketplace retry requires release marker 1.8.5.'
 }
 
 foreach ($file in @('package.json', 'package-lock.json', 'src\vss-extension.json', 'src\task\task.json', 'src\task\task.loc.json'))
@@ -47,4 +47,4 @@ foreach ($file in @('package.json', 'package-lock.json', 'src\vss-extension.json
     }
 }
 
-Write-Output -InputObject "Validated Marketplace release $version from main."
+Write-Output -InputObject "Validated Marketplace release $version from release/v1.8.5."
