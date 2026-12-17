@@ -61,6 +61,18 @@ extends:
 
           - job: Release
             dependsOn: Checks
+            templateContext:
+              outputs:
+                - output: adoExtension
+                  displayName: Release – Publish
+                  targetPath: $(Build.ArtifactStagingDirectory)/marketplace
+                  useV5: true
+                  connectTo: AzureRM
+                  connectedServiceNameAzureRM: PR Metrics
+                  fileType: vsix
+                  vsixFile: $(Build.ArtifactStagingDirectory)/marketplace/ms-omex.PRMetrics.vsix
+                  updateTasksVersion: false
+                  updateTasksId: false
             pool:
               name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
               os: linux
@@ -139,13 +151,7 @@ extends:
                     ]
                   SessionTimeout: 30
 
-              - task: AzureCLI@3
-                displayName: Release – Publish
-                inputs:
-                  connectionType: azureRM
-                  azureSubscription: PR Metrics
-                  scriptType: pscore
-                  scriptLocation: inlineScript
-                  inlineScript: |
-                    $AccessToken = az account get-access-token --query accessToken --resource 499b84ac-1321-427f-aa17-267ca6975798 -o tsv
-                    npx tfx extension publish --service-url https://marketplace.visualstudio.com/ --token $AccessToken --vsix ms-omex.PRMetrics.vsix
+              - bash: |
+                  install -D -m 0644 "$BUILD_SOURCESDIRECTORY/ms-omex.PRMetrics.vsix" \
+                    "$BUILD_ARTIFACTSTAGINGDIRECTORY/marketplace/ms-omex.PRMetrics.vsix"
+                displayName: Stage Signed VSIX
