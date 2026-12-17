@@ -32,6 +32,10 @@ pipelines.
   signing service connection.
 - **ESRP service connection**: Code signing for Azure DevOps marketplace
   releases. Azure DevOps pipeline-scoped.
+- **Marketplace publishing**: The 1ES `adoExtension` output uses
+  `PublishAzureDevOpsExtension@5` with the `PR Metrics` workload identity
+  federation service connection. The task obtains the Marketplace access
+  token and uploads the signed VSIX without changing its manifests.
 
 ## Storage
 
