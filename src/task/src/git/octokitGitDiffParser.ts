@@ -8,6 +8,7 @@ import parseGitDiff, {
   type AnyChunk,
   type ChangedFile,
   type Chunk,
+  type CopiedFile,
   type GitDiff,
   type RenamedFile,
 } from "parse-git-diff";
@@ -148,9 +149,10 @@ export default class OctokitGitDiffParser {
 
             break;
           }
-          case "RenamedFile": {
-            // For a renamed file, add the new file path and the first changed line.
-            const fileCasted: RenamedFile = file;
+          case "RenamedFile":
+          case "CopiedFile": {
+            // For a renamed or copied file, use the new path.
+            const fileCasted: RenamedFile | CopiedFile = file;
             const [chunk]: AnyChunk[] = fileCasted.chunks;
             if (chunk?.type === "BinaryFilesChunk") {
               this._logger.logDebug(

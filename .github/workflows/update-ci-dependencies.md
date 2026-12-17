@@ -33,8 +33,8 @@ concurrency:
 
 engine:
   id: copilot
-  version: "1.0.105"
-  checksums-sha256: 1c3c3f505229401c3e56ba9e0a45acef02e563da09e6a857a975d9187fdd46da
+  version: "1.0.125"
+  checksums-sha256: 77d41945329c585aa4340f9257e6a4101e5d01b7b55a2901ae39e65e3dc5fcf8
 
 network:
   allowed:
@@ -72,7 +72,7 @@ pre-steps:
 steps:
   - name: Install Workflow Maintenance Tools
     run: |
-      gh extension install github/gh-aw --pin v1.0.1
+      gh extension install github/gh-aw --pin v1.4.8
     env:
       GH_TOKEN: ${{ github.token }}
 

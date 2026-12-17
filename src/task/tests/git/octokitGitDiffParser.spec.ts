@@ -166,6 +166,83 @@ describe("octokitGitDiffParser.ts", (): void => {
       assert.equal(result, 11);
     });
 
+    {
+      interface CopyTestCase {
+        description: string;
+        diff: string;
+        expected: number | null;
+        fileName: string;
+      }
+
+      const copyTestCases: CopyTestCase[] = [
+        {
+          description: "a copied file has changes",
+          diff:
+            "diff --git a/oldFile.ts b/file.ts\n" +
+            "similarity index 99%\n" +
+            "copy from oldFile.ts\n" +
+            "copy to file.ts\n" +
+            "index b2985bb0..54d73d2a 100754\n" +
+            "--- a/oldFile.ts\n" +
+            "+++ b/file.ts\n" +
+            "@@ -11,2 +12,3 @@ Line 1\n" +
+            "+Line 2\n" +
+            " Line 3",
+          expected: 12,
+          fileName: "file.ts",
+        },
+        {
+          description: "a copied file has no changes",
+          diff:
+            "diff --git a/oldFile.ts b/file.ts\n" +
+            "similarity index 100%\n" +
+            "copy from oldFile.ts\n" +
+            "copy to file.ts",
+          expected: null,
+          fileName: "file.ts",
+        },
+        {
+          description: "a copied file is binary",
+          diff:
+            "diff --git a/oldFile.png b/file.png\n" +
+            "similarity index 99%\n" +
+            "copy from oldFile.png\n" +
+            "copy to file.png\n" +
+            "index fec24ae2..86ffe12a 100644\n" +
+            "Binary files a/oldFile.png and b/file.png differ",
+          expected: null,
+          fileName: "file.png",
+        },
+      ];
+
+      copyTestCases.forEach(
+        ({ description, diff, expected, fileName }: CopyTestCase): void => {
+          it(`getFirstChangedLine_When ${description}_Returns the destination line`, async (): Promise<void> => {
+            when(octokitWrapper.getPull("owner", "repo", 1)).thenResolve({
+              data: { diff_url: "https://github.com/microsoft/PR-Metrics" },
+            } as GetPullResponse);
+            when(
+              httpWrapper.getUrl("https://github.com/microsoft/PR-Metrics"),
+            ).thenResolve(diff);
+            const parser: OctokitGitDiffParser = new OctokitGitDiffParser(
+              instance(httpWrapper),
+              instance(logger),
+            );
+
+            const result: number | null = await parser.getFirstChangedLine(
+              instance(octokitWrapper),
+              "owner",
+              "repo",
+              1,
+              fileName,
+            );
+
+            assert.equal(result, expected);
+          });
+        },
+      );
+    }
+
     it("should return the correct line number when considering a renamed file with no changes", async (): Promise<void> => {
       // Arrange
       when(octokitWrapper.getPull("owner", "repo", 1)).thenCall(
