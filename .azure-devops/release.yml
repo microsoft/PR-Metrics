@@ -55,6 +55,18 @@ extends:
 
           - job: Release
             dependsOn: Checks
+            templateContext:
+              outputs:
+                - output: adoExtension
+                  displayName: Release – Publish
+                  targetPath: $(Build.ArtifactStagingDirectory)/marketplace
+                  useV5: true
+                  connectTo: AzureRM
+                  connectedServiceNameAzureRM: PR Metrics
+                  fileType: vsix
+                  vsixFile: $(Build.ArtifactStagingDirectory)/marketplace/ms-omex.PRMetrics.vsix
+                  updateTasksVersion: false
+                  updateTasksId: false
             pool:
               name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
               os: linux
@@ -133,12 +145,7 @@ extends:
                     ]
                   SessionTimeout: 30
 
-              - task: PublishAzureDevOpsExtension@5
-                displayName: Release – Publish
-                inputs:
-                  connectTo: AzureRM
-                  connectedServiceNameAzureRM: PR Metrics
-                  fileType: vsix
-                  vsixFile: $(Build.SourcesDirectory)/ms-omex.PRMetrics.vsix
-                  updateTasksVersion: false
-                  updateTasksId: false
+              - bash: |
+                  install -D -m 0644 "$BUILD_SOURCESDIRECTORY/ms-omex.PRMetrics.vsix" \
+                    "$BUILD_ARTIFACTSTAGINGDIRECTORY/marketplace/ms-omex.PRMetrics.vsix"
+                displayName: Stage Signed VSIX
