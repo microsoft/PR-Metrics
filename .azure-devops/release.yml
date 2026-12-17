@@ -96,7 +96,7 @@ extends:
                     echo "registry=https://pkgs.dev.azure.com/office/_packaging/Office/npm/registry/"
                     echo "always-auth=true"
                   } > "$(Build.SourcesDirectory)/.npmrc"
-                displayName: npm – Point at Office Feed
+                displayName: npm – Configure the Package Feed
 
               - task: npmAuthenticate@0
                 displayName: npm – Authenticate

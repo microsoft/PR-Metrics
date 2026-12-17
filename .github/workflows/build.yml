@@ -173,6 +173,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Agentic Workflow – Verify
@@ -197,6 +198,22 @@ jobs:
 
       - name: npm – Build
         run: npm run build:no-install
+
+      - name: Test Packaged Action on the PR Checkout
+        if: github.event_name == 'pull_request'
+        # Use the workspace so this step runs the dist bundle built above, not the bundle from a repository ref.
+        uses: ./ # zizmor: ignore[self-repository]
+        with:
+          file-matching-patterns: |
+            **/*
+            !dist/*
+            !package-lock.json
+        env:
+          NODE_OPTIONS: --import=./scripts/integration/github.ts
+          PR_METRICS_ACCESS_TOKEN: fixture
+
+      - name: Test Packaged Action and Azure Task
+        run: npm run typecheck:integration && node scripts/integration/run.ts
 
       - name: npm – Test
         run: npm run test:no-install

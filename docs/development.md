@@ -67,6 +67,15 @@ interfaces to add additional methods, while retaining the same access pattern.
 
 ## Deploying to Azure Pipelines
 
+The Azure Pipelines validation jobs do not upload a task on merges to `main` or
+write to live PRs. PR validation uses the task version already installed in the
+Azure DevOps organization. The [release pipeline][azurerelease] publishes the
+signed Marketplace extension.
+
+The steps below are for authorized administrators who need to upload a task
+directly to an Azure DevOps organization, independently of Marketplace releases.
+Run them outside PR validation.
+
 1. Acquire administrator access to the server to which you wish to deploy.
 1. Install [tfx-cli][tfxcli] using [npm][npm] via the command-line
    `npm install -g tfx-cli`.
@@ -81,6 +90,9 @@ interfaces to add additional methods, while retaining the same access pattern.
    to be performed the first time you use tfx-cli.
 
 1. To build and deploy, from the repository root, run `npm run deploy`.
+
+The deployment command attempts to delete the existing task before it uploads
+the replacement.
 
 ## Testing
 
@@ -101,19 +113,39 @@ output boundary when routing, redaction, formatting, or an actionable warning is
 the requirement. For example, assert the parsed input value for a valid input,
 but retain a warning check when invalid input is truncated and data is lost.
 
-You can use `npm run deploy` for server-based testing.
-
 Test validation and static analysis will be automatically performed whenever a
 PR is opened against the `main` branch. These validations must succeed for the
 PR to be merged.
 
-### Manual Test Cases
+### Integration Tests
 
-Unfortunately, it is difficult to automatically test everything as the task runs
-on the Azure DevOps or GitHub platforms, which the unit tests cannot run on.
-Therefore, for Azure DevOps, it is recommended that you perform the following
-[manual test cases][manualtesting] whenever significant changes are made.
-Similar instructions can be followed for testing the GitHub functionality.
+After `npm ci`, run `npm run test:integration` from the repository root. The
+command type-checks the integration scripts, rebuilds `dist` and `release`, and
+runs the packaged code. To test an existing build, use
+`node scripts/integration/run.ts github` or
+`node scripts/integration/run.ts azure`. Node.js 24 runs the TypeScript scripts
+directly. No deployment or token is required.
+
+The [integration suite][integration] creates temporary Git repositories and runs
+each scenario in a new process. It tests GitHub Actions with GitHub and Azure
+Pipelines with both GitHub and Azure Repos. A GitHub fixture intercepts HTTP
+requests. A local Azure Repos server handles SDK route discovery and PR
+requests. Each fixture retains the PR state across runs.
+
+The tests check skips, missing sources, shallow history, access errors, and PR
+updates. They verify line counts, titles, descriptions, labels, and comments
+across changes to files and inputs. A retry must not write anything. Removing an
+obsolete automated comment must preserve human replies.
+
+The Azure Pipelines PR build runs the installed task on Ubuntu and Windows. Each
+agent also runs the candidate with the same Node.js executable. The GitHub Build
+job runs the local action on the PR checkout. These checks use simulated GitHub
+responses. The separate live GitHub job still updates eligible PRs.
+
+The Azure Pipelines `main` build runs the simulated scenarios without loading
+the installed task. GitHub Actions tests both packages on Node.js 24, the
+runtime declared in both manifests. The tests do not verify live permissions,
+installation of a new task, or handler selection on other Azure DevOps servers.
 
 ## Debugging
 
@@ -127,6 +159,7 @@ outputted by default irrespective of the value of the `system.debug` variable.
 
 [aaa]: https://automationpanda.com/2020/07/07/arrange-act-assert-a-pattern-for-writing-good-tests/
 [azurepipelinesrunnerinvoker]: ../src/task/src/runners/azurePipelinesRunnerInvoker.ts
+[azurerelease]: ../.azure-devops/release.yml
 [azurereposinvoker]: ../src/task/src/repos/azureReposInvoker.ts
 [contributing]: ../.github/CONTRIBUTING.md
 [dependencymanagement]: dependency-management.md
@@ -134,7 +167,7 @@ outputted by default irrespective of the value of the `system.debug` variable.
 [eslint]: https://eslint.org/
 [githubreposinvoker]: ../src/task/src/repos/gitHubReposInvoker.ts
 [githubrunnerinvoker]: ../src/task/src/runners/gitHubRunnerInvoker.ts
-[manualtesting]: ../src/task/tests/manualTests/Instructions.md
+[integration]: ../scripts/integration/run.ts
 [mocha]: https://mochajs.org/
 [npm]: https://www.npmjs.com/
 [npmrc]: https://github.com/microsoft/PR-Metrics/blob/main/.npmrc

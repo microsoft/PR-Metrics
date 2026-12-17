@@ -173,9 +173,9 @@ export default class GitInvoker {
 
     try {
       await this.invokeGit([
-        "rev-parse",
-        "--branch",
-        `origin/${this._targetBranch}...pull/${this._pullRequestIdInternal}/merge`,
+        "merge-base",
+        `origin/${this._targetBranch}`,
+        `pull/${this._pullRequestIdInternal}/merge`,
       ]);
       return true;
     } catch {

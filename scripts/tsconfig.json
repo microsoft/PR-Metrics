@@ -1,0 +1,10 @@
+{
+  "extends": "../src/task/tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "noEmit": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["integration/**/*.ts"]
+}

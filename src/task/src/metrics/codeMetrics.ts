@@ -188,25 +188,25 @@ export default class CodeMetrics {
       this.createFileMetricsMap(gitDiffSummary);
 
     /*
-     * Categorise patterns into positive, negative, and double-negative groups. First, check for positive matches.
+     * Categorize patterns into positive, negative, and double-negative groups. First, check for positive matches.
      * Next, if one of the positive matches is overridden by a negative match, remove it from consideration. Finally,
      * check for double negative matches, which override the negative matches.
      */
     type PatternGroup = "doubleNegative" | "negative" | "positive";
-    // Manual grouping instead of Object.groupBy so the task runs under Node 20 handlers that some Azure DevOps Server agents still select even when Node 24 is declared.
-    const grouped: Partial<Record<PatternGroup, string[]>> = {};
-    for (const pattern of this._inputs.fileMatchingPatterns) {
-      let key: PatternGroup;
-      if (pattern.startsWith(notNotPattern)) {
-        key = "doubleNegative";
-      } else if (pattern.startsWith(notPattern)) {
-        key = "negative";
-      } else {
-        key = "positive";
-      }
+    const grouped: Partial<Record<PatternGroup, string[]>> = Object.groupBy(
+      this._inputs.fileMatchingPatterns,
+      (pattern: string): PatternGroup => {
+        if (pattern.startsWith(notNotPattern)) {
+          return "doubleNegative";
+        }
 
-      (grouped[key] ??= []).push(pattern);
-    }
+        if (pattern.startsWith(notPattern)) {
+          return "negative";
+        }
+
+        return "positive";
+      },
+    );
     const positiveFileMatchingPatterns: string[] = grouped.positive ?? [];
     const negativeFileMatchingPatterns: string[] = (grouped.negative ?? []).map(
       (element: string): string => element.substring(notPattern.length),

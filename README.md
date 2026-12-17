@@ -259,9 +259,8 @@ Instructions on contributing can be located in [CONTRIBUTING.md][contributing].
 
 The code is released under the [MIT license][license].
 
-PR Metrics is created by the OMEX team in Microsoft, which is part of the Office
-organization. Additional source code released by the OMEX team can be located at
-<https://github.com/microsoft/Omex>.
+The OMEX team at Microsoft created PR Metrics. See
+[the team's other projects][omex].
 
 ## Code of Conduct
 
@@ -282,6 +281,7 @@ comments.
 [githubpat]: https://docs.github.com/github/authenticating-to-github/keeping-your-account-and-data-secure/creating-a-personal-access-token
 [globs]: https://en.wikipedia.org/wiki/Glob_(programming)
 [license]: LICENSE
+[omex]: https://github.com/microsoft/Omex
 [opencodeemail]: mailto:opencode@microsoft.com
 [security]: SECURITY.md
 [troubleshooting]: docs/troubleshooting.md

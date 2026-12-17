@@ -102,12 +102,7 @@ jobs:
 
       - name: Get Version
         id: version
-        run: |-
-          if ($env:RELEASE_ARTIFACT_ID -cnotmatch '^[1-9][0-9]*\z') {
-            throw 'Expected one release artifact ID from the build job.'
-          }
-          $version = Get-Content -Path '.github/release-publish-trigger.txt'
-          "VERSION=v$version" >> $Env:GITHUB_OUTPUT
+        run: .github/workflow-scripts/Get-ReleaseTag.ps1
         env:
           RELEASE_ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
 

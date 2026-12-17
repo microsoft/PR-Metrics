@@ -1,0 +1,55 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
+---
+parameters:
+  - name: integrationTests
+    type: boolean
+    default: false
+  - name: installedTaskTest
+    type: boolean
+    default: false
+
+steps:
+  - template: pr-npm-steps.yml
+    parameters:
+      fullHistory: ${{ and(parameters.integrationTests, parameters.installedTaskTest) }}
+
+  - task: Npm@1
+    displayName: npm – Test
+    inputs:
+      command: custom
+      customCommand: run test:fast
+
+  - ${{ if parameters.integrationTests }}:
+      - task: Npm@1
+        displayName: npm – Build Azure Task Candidate
+        inputs:
+          command: custom
+          customCommand: run build:release:no-install
+
+      - ${{ if parameters.installedTaskTest }}:
+          - task: PRMetrics@1
+            displayName: PR Metrics – Installed Task
+            condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
+            inputs:
+              FileMatchingPatterns: |
+                **/*
+                !dist/*
+                !package-lock.json
+            env:
+              NODE_OPTIONS: --import=./scripts/integration/github.ts
+              PR_METRICS_ACCESS_TOKEN: fixture
+
+          - pwsh: ./.azure-devops/Invoke-CandidateTask.ps1
+            displayName: PR Metrics – Candidate Task
+            condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
+            env:
+              PR_METRICS_ACCESS_TOKEN: fixture
+              PR_METRICS_FILE_MATCHING_PATTERNS: |
+                **/*
+                !dist/*
+                !package-lock.json
+
+      - script: node scripts/integration/run.ts azure
+        displayName: PR Metrics – Azure Integration Tests

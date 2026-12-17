@@ -14,22 +14,12 @@ pipelines.
   installation token minted at job start for operations requiring elevated
   permissions on `microsoft/PR-Metrics`. Trusted GitHub Actions jobs use
   `actions/create-github-app-token` with the `APP_PRIVATE_KEY` secret from the
-  `app-publishing` environment. Azure DevOps uses a separate key for the same
-  App through `New-GitHubAppToken.ps1` and its workload identity federation
-  service connection. Each job requests only the permissions it needs – for
-  example, `contents: write` for branch pushes or `pull-requests: write` for PR
-  comments.
-- **App signing key (Azure Key Vault)**: The App's RSA private key, imported
-  into the `PRMetrics-KeyVault` Azure Key Vault as a non-exportable key named
-  `github-app-signing-key`. Key Vault performs the RS256 signing of the App JWT,
-  so the private key is never read by CI. The `PR Metrics` workload identity
-  federation service connection for Azure DevOps uses the
-  `Key Vault Crypto User` role on the vault.
+  `app-publishing` environment. Each job requests only the permissions it needs,
+  e.g., `contents: write` for branch pushes.
 - **`PR_METRICS_ACCESS_TOKEN`**: Access token passed to the PR Metrics action.
-  The candidate GitHub Actions job uses its limited native `GITHUB_TOKEN`.
-  Trusted production jobs can use the short-lived App installation token
-  described above. Azure PR validation must not have access to the production
-  signing service connection.
+  The live GitHub Actions job uses its limited native `GITHUB_TOKEN`.
+  Integration tests use a dummy value and simulated repository APIs. Azure PR
+  validation must not have access to the production signing service connection.
 - **ESRP service connection**: Code signing for Azure DevOps marketplace
   releases. Azure DevOps pipeline-scoped.
 
@@ -42,10 +32,6 @@ All secrets are stored exclusively in platform-managed secret stores:
 - **Azure DevOps Variable Groups and Service Connections**: Pipeline-scoped
   secrets for Azure DevOps builds and releases. Managed through Azure DevOps
   project settings with role-based access controls.
-- **Azure Key Vault**: The App signing key (`github-app-signing-key` in the
-  `PRMetrics-KeyVault` vault), stored as a non-exportable key so the private key
-  material cannot be exported. Access is governed by Azure role-based access
-  control.
 
 Secrets are **never** stored in source code, configuration files, or version
 control. The `.gitignore` file excludes common environment file patterns
@@ -122,12 +108,10 @@ controller withdraws its review if the head changes during submission.
   No manual rotation is required.
 - **App installation tokens**: Minted per job with a one-hour lifetime and
   discarded at job end. No standing token exists to rotate.
-- **App signing keys**: Generate a new key in the GitHub App settings and
-  replace only the credential for the affected platform: the environment secret
-  in GitHub or the signing key version in Key Vault. Verify the replacement in
-  a live run before revoking the superseded key. Do not revoke the other
-  platform's key. Rotate at least quarterly or immediately on suspected
-  compromise.
+- **App signing key**: Generate a new key in the GitHub App settings and replace
+  `APP_PRIVATE_KEY` in `app-publishing`. Verify the replacement in a live run
+  before revoking the superseded key. Rotate at least quarterly or immediately
+  on suspected compromise.
 - **ESRP Credentials**: Managed by the Microsoft ESRP service and rotated
   according to Microsoft's internal policies.
 
