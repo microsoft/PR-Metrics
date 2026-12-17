@@ -78,12 +78,12 @@
     "@octokit/types": "19.0.0",
     "@tsconfig/node24": "24.0.6",
     "@types/mocha": "10.0.10",
-    "@types/node": "24.19.2",
+    "@types/node": "24.19.4",
     "@types/picomatch": "4.0.3",
-    "@typescript-eslint/parser": "8.76.0",
-    "@vercel/ncc": "0.45.1",
+    "@typescript-eslint/parser": "8.75.0",
+    "@vercel/ncc": "0.45.0",
     "c8": "12.0.0",
-    "eslint": "10.17.0",
+    "eslint": "10.16.0",
     "fast-check": "4.11.0",
     "generate-license-file": "4.2.5",
     "globals": "17.15.0",
@@ -93,7 +93,7 @@
     "ts-mockito": "2.6.1",
     "typedoc": "0.28.20",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.76.0"
+    "typescript-eslint": "8.75.0"
   },
   "ts-standard": {
     "ignore": [
