@@ -45,7 +45,7 @@ jobs:
 
       - if: env.SAME_REPOSITORY_PR == 'true'
         name: Install Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.18.1
 
@@ -96,7 +96,7 @@ jobs:
 
       - if: env.GENERATE_CHANGES == 'true'
         name: Install Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.18.1
 
@@ -178,14 +178,14 @@ jobs:
       - name: Agentic Workflow – Verify
         shell: bash
         run: |
-          gh extension install github/gh-aw --pin v1.0.1
+          gh extension install github/gh-aw --pin v1.4.8
           gh aw compile update-ci-dependencies --validate --no-check-update
           git diff --exit-code -- .github/workflows/update-ci-dependencies.lock.yml .github/aw/actions-lock.json
         env:
           GH_TOKEN: ${{ github.token }}
 
       - name: Install Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.18.1
 
@@ -233,7 +233,7 @@ jobs:
           persist-credentials: false
 
       - name: CodeQL – Initialize
-        uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           build-mode: none
           config-file: .github/linters/codeql.yml
@@ -241,7 +241,7 @@ jobs:
           queries: code-quality,code-scanning,security-and-quality,security-experimental,security-extended
 
       - name: CodeQL – Analyze
-        uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: TypeScript
 
