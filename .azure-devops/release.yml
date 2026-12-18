@@ -155,3 +155,9 @@ extends:
                   install -D -m 0644 "$BUILD_SOURCESDIRECTORY/ms-omex.PRMetrics.vsix" \
                     "$BUILD_ARTIFACTSTAGINGDIRECTORY/marketplace/ms-omex.PRMetrics.vsix"
                 displayName: Stage Signed VSIX
+
+              - task: TfxInstaller@5
+                displayName: Install TFX CLI for Marketplace Publishing
+                inputs:
+                  version: latest
+                  checkLatest: true
