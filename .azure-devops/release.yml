@@ -114,7 +114,12 @@ extends:
                   command: custom
                   customCommand: run build:release
 
-              - bash: npx tfx extension create --manifest-globs vss-extension.json --output-path ../ms-omex.PRMetrics.vsix
+              - bash: |
+                  set -euo pipefail
+                  tfx_bin="$BUILD_SOURCESDIRECTORY/node_modules/.bin"
+                  "$tfx_bin/tfx" version --no-color
+                  "$tfx_bin/tfx" extension create --manifest-globs vss-extension.json --output-path ../ms-omex.PRMetrics.vsix
+                  printf '##vso[task.setvariable variable=__tfxpath]%s\n' "$tfx_bin"
                 displayName: Release – Create
                 workingDirectory: $(Build.SourcesDirectory)/release
 
@@ -155,9 +160,3 @@ extends:
                   install -D -m 0644 "$BUILD_SOURCESDIRECTORY/ms-omex.PRMetrics.vsix" \
                     "$BUILD_ARTIFACTSTAGINGDIRECTORY/marketplace/ms-omex.PRMetrics.vsix"
                 displayName: Stage Signed VSIX
-
-              - task: TfxInstaller@5
-                displayName: Install TFX CLI for Marketplace Publishing
-                inputs:
-                  version: latest
-                  checkLatest: true
