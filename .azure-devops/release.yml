@@ -159,5 +159,5 @@ extends:
               - task: TfxInstaller@5
                 displayName: Install TFX CLI for Marketplace Publishing
                 inputs:
-                  version: '0.24.2'
-                  checkLatest: false
+                  version: latest
+                  checkLatest: true
