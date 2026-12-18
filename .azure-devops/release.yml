@@ -90,12 +90,13 @@ extends:
                   versionSource: spec
                   version: 24.18.1
 
-              - bash: |
-                  {
-                    echo "ignore-scripts=true"
-                    echo "registry=https://pkgs.dev.azure.com/office/_packaging/Office/npm/registry/"
-                    echo "always-auth=true"
-                  } > "$(Build.SourcesDirectory)/.npmrc"
+              - pwsh: |
+                  $npmConfig = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath '.npmrc'
+                  Set-Content -LiteralPath $npmConfig -Value @(
+                      'ignore-scripts=true'
+                      'registry=https://pkgs.dev.azure.com/office/_packaging/Office/npm/registry/'
+                      'always-auth=true'
+                  )
                 displayName: npm – Configure the Package Feed
 
               - task: npmAuthenticate@0
@@ -114,9 +115,8 @@ extends:
                   command: custom
                   customCommand: run build:release
 
-              - bash: npx tfx extension create --manifest-globs vss-extension.json --output-path ../ms-omex.PRMetrics.vsix
+              - pwsh: ./.azure-devops/New-ReleaseVsix.ps1
                 displayName: Release – Create
-                workingDirectory: $(Build.SourcesDirectory)/release
 
               - task: EsrpCodeSigning@6
                 displayName: ESRP CodeSigning
@@ -151,13 +151,9 @@ extends:
                     ]
                   SessionTimeout: 30
 
-              - bash: |
-                  install -D -m 0644 "$BUILD_SOURCESDIRECTORY/ms-omex.PRMetrics.vsix" \
-                    "$BUILD_ARTIFACTSTAGINGDIRECTORY/marketplace/ms-omex.PRMetrics.vsix"
+              - pwsh: |
+                  $stagingDirectory = Join-Path -Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY -ChildPath 'marketplace'
+                  New-Item -Path $stagingDirectory -ItemType Directory -Force | Out-Null
+                  $vsix = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath 'ms-omex.PRMetrics.vsix'
+                  Copy-Item -LiteralPath $vsix -Destination $stagingDirectory
                 displayName: Stage Signed VSIX
-
-              - task: TfxInstaller@5
-                displayName: Install TFX CLI for Marketplace Publishing
-                inputs:
-                  version: latest
-                  checkLatest: true
