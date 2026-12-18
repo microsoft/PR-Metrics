@@ -6,8 +6,7 @@ $ErrorActionPreference = 'Stop'
 
 $sources = $env:BUILD_SOURCESDIRECTORY
 $tfxDirectory = Join-Path -Path $sources -ChildPath 'node_modules/.bin'
-$tfxName = if ($IsWindows) { 'tfx.cmd' } else { 'tfx' }
-$tfx = Join-Path -Path $tfxDirectory -ChildPath $tfxName
+$tfx = Join-Path -Path $tfxDirectory -ChildPath 'tfx'
 
 & $tfx version --no-color
 if ($LASTEXITCODE -ne 0)
