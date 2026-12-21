@@ -96,8 +96,8 @@ the replacement.
 
 ### Diagnosing Marketplace Authentication
 
-During a normal release, the **Marketplace Authentication Diagnostic** job
-runs in parallel with the publishing job after the release checks. A diagnostic
+During a normal release, the **Marketplace Authentication Diagnostic** job runs
+in parallel with the publishing job after the release checks. A diagnostic
 failure is visible in the run but does not block publishing.
 
 To run only the diagnostic, select **Run pipeline** for **PR Metrics Release**,
@@ -105,13 +105,13 @@ choose `main`, and turn on **Diagnose Marketplace authentication only**. This
 uses the release agent pool and publishing connection but does not build, sign,
 or publish the extension.
 
-- If the Azure CLI task fails before `Azure login succeeded`, check the
-  service connection sign-in and its Entra Conditional Access result.
+- If the Azure CLI task fails before `Azure login succeeded`, check the service
+  connection sign-in and its Entra Conditional Access result.
 - If the profile request fails after login, check the error from the Azure
   DevOps token request or profile endpoint.
 - If the task returns a profile ID, token issuance and profile access worked.
-  Check the ID against the Marketplace publisher membership. The diagnostic
-  does not verify publishing permissions.
+  Check the ID against the Marketplace publisher membership. The diagnostic does
+  not verify publishing permissions.
 
 ## Testing
 
