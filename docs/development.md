@@ -94,6 +94,22 @@ Run them outside PR validation.
 The deployment command attempts to delete the existing task before it uploads
 the replacement.
 
+### Diagnosing Marketplace Authentication
+
+In Azure DevOps, select **Run pipeline** for **PR Metrics Release**, choose
+`main`, and turn on **Diagnose Marketplace authentication** before you run it.
+If you leave the option off, the pipeline runs the normal release. With the
+option on, the pipeline uses the release agent pool and publishing connection
+but does not build, sign, or publish the extension.
+
+- If the Azure CLI task fails before `Azure login succeeded`, check the
+  service connection sign-in and its Entra Conditional Access result.
+- If the profile request fails after login, check the error from the Azure
+  DevOps token request or profile endpoint.
+- If the task returns a profile ID, token issuance and profile access worked.
+  Check the ID against the Marketplace publisher membership. The diagnostic
+  does not verify publishing permissions.
+
 ## Testing
 
 This task is tested via unit tests constructed using the [Mocha][mocha] test
