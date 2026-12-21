@@ -14,7 +14,7 @@ pr: none
 
 parameters:
   - name: diagnoseMarketplaceAuth
-    displayName: Diagnose Marketplace authentication
+    displayName: Diagnose Marketplace authentication only
     type: boolean
     default: false
 
@@ -48,56 +48,38 @@ extends:
         enableExclusions: true
         exclusionPatterns: "*.js"
     stages:
-      - ${{ if parameters.diagnoseMarketplaceAuth }}:
-          - stage: MarketplaceAuthDiagnostic
+      - stage: Release
+        displayName: Release
+        condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
+        jobs:
+          - job: MarketplaceAuthDiagnostic
             displayName: Marketplace Authentication Diagnostic
-            condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
-            jobs:
-              - job: MarketplaceAuthDiagnostic
-                pool:
-                  name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
-                  os: linux
-                  image: ubuntu-latest
-                steps:
-                  - checkout: none
+            ${{ if parameters.diagnoseMarketplaceAuth }}:
+              condition: and(succeeded(), eq(variables['Build.Reason'], 'Manual'))
+            ${{ else }}:
+              dependsOn: Checks
+              continueOnError: true
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              os: linux
+              image: ubuntu-latest
+            steps:
+              - checkout: self
+                displayName: Checkout
+                persistCredentials: false
 
-                  - task: AzureCLI@3
-                    displayName: Read Azure DevOps Identity Profile
-                    inputs:
-                      connectionType: azureRM
-                      azureSubscription: PR Metrics
-                      scriptType: pscore
-                      scriptLocation: inlineScript
-                      addSpnToEnvironment: false
-                      visibleAzLogin: false
-                      inlineScript: |
-                        Set-StrictMode -Version Latest
-                        $ErrorActionPreference = 'Stop'
-                        $PSNativeCommandUseErrorActionPreference = $false
+              - task: AzureCLI@3
+                displayName: Read Azure DevOps Identity Profile
+                inputs:
+                  connectionType: azureRM
+                  azureSubscription: PR Metrics
+                  scriptType: pscore
+                  scriptLocation: scriptPath
+                  scriptPath: $(Build.SourcesDirectory)/.azure-devops/Get-MarketplaceProfile.ps1
+                  addSpnToEnvironment: false
+                  visibleAzLogin: false
 
-                        Write-Output -InputObject 'Azure login succeeded. Requesting the Azure DevOps identity profile.'
-                        $profileId = az rest --method get `
-                          --url 'https://app.vssps.visualstudio.com/_apis/profile/profiles/me' `
-                          --resource '499b84ac-1321-427f-aa17-267ca6975798' `
-                          --query id --output tsv --only-show-errors
-                        if ($LASTEXITCODE -ne 0)
-                        {
-                            throw "Azure DevOps profile request failed with exit code $LASTEXITCODE."
-                        }
-
-                        $parsedId = [guid]::Empty
-                        if ($profileId -isnot [string] -or -not [guid]::TryParseExact($profileId, 'D', [ref]$parsedId) -or $parsedId -eq [guid]::Empty)
-                        {
-                            throw 'Azure DevOps did not return a valid profile ID.'
-                        }
-
-                        Write-Output -InputObject "Azure DevOps profile ID: $parsedId"
-
-      - ${{ else }}:
-          - stage: Release
-            displayName: Release
-            condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
-            jobs:
+          - ${{ if not(parameters.diagnoseMarketplaceAuth) }}:
               - job: Checks
                 pool:
                   name: Azure-Pipelines-1ESPT-ExDShared
