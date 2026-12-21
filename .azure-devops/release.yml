@@ -77,7 +77,7 @@ extends:
 
                         Write-Output -InputObject 'Azure login succeeded. Requesting the Azure DevOps identity profile.'
                         $profileId = az rest --method get `
-                          --url 'https://app.vssps.visualstudio.com/_apis/profile/profiles/me' `
+                          --url 'https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1' `
                           --resource '499b84ac-1321-427f-aa17-267ca6975798' `
                           --query id --output tsv --only-show-errors
                         if ($LASTEXITCODE -ne 0)
