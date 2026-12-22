@@ -12,12 +12,6 @@ trigger:
 
 pr: none
 
-parameters:
-  - name: diagnoseMarketplaceAuth
-    displayName: Diagnose Marketplace authentication only
-    type: boolean
-    default: false
-
 variables:
   - name: tags
     value: production, multi-phased
@@ -48,158 +42,158 @@ extends:
         enableExclusions: true
         exclusionPatterns: "*.js"
     stages:
-      - ${{ if parameters.diagnoseMarketplaceAuth }}:
-          - stage: MarketplaceAuthDiagnostic
-            displayName: Marketplace Authentication Diagnostic
-            condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
-            jobs:
-              - job: GetMarketplaceProfile
-                pool:
-                  name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
-                  os: linux
-                  image: ubuntu-latest
-                steps:
-                  - checkout: none
+      - stage: MarketplaceAuthDiagnostic
+        displayName: Marketplace Authentication Diagnostic
+        condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
+        jobs:
+          - job: GetMarketplaceProfile
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              os: linux
+              image: ubuntu-latest
+            steps:
+              - checkout: none
 
-                  - task: AzureCLI@2
-                    displayName: Get Azure DevOps Profile ID
-                    inputs:
-                      azureSubscription: PR Metrics Marketplace
-                      scriptType: pscore
-                      scriptLocation: inlineScript
-                      addSpnToEnvironment: false
-                      useGlobalConfig: false
-                      visibleAzLogin: false
-                      inlineScript: |
-                        $profileId = az rest --method get `
-                            --url 'https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1' `
-                            --resource '499b84ac-1321-427f-aa17-267ca6975798' `
-                            --query id --output tsv --only-show-errors
-                        if ($LASTEXITCODE -ne 0)
-                        {
-                            throw "Azure DevOps profile lookup failed with exit code $LASTEXITCODE."
-                        }
+              - task: AzureCLI@2
+                displayName: Get Azure DevOps Profile ID
+                inputs:
+                  azureSubscription: PR Metrics Marketplace
+                  scriptType: pscore
+                  scriptLocation: inlineScript
+                  addSpnToEnvironment: false
+                  useGlobalConfig: false
+                  visibleAzLogin: false
+                  inlineScript: |
+                    $profileId = az rest --method get `
+                        --url 'https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1' `
+                        --resource '499b84ac-1321-427f-aa17-267ca6975798' `
+                        --query id --output tsv --only-show-errors
+                    if ($LASTEXITCODE -ne 0)
+                    {
+                        throw "Azure DevOps profile lookup failed with exit code $LASTEXITCODE."
+                    }
 
-                        $parsedId = [guid]::Empty
-                        if ($profileId -isnot [string] -or -not [guid]::TryParseExact($profileId, 'D', [ref]$parsedId) -or $parsedId -eq [guid]::Empty)
-                        {
-                            throw 'Azure DevOps did not return a valid profile ID.'
-                        }
+                    $parsedId = [guid]::Empty
+                    if ($profileId -isnot [string] -or -not [guid]::TryParseExact($profileId, 'D', [ref]$parsedId) -or $parsedId -eq [guid]::Empty)
+                    {
+                        throw 'Azure DevOps did not return a valid profile ID.'
+                    }
 
-                        Write-Output -InputObject "Azure DevOps profile ID: $parsedId"
-      - ${{ else }}:
-          - stage: Release
-            displayName: Release
-            condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
-            jobs:
-              - job: Checks
-                pool:
-                  name: Azure-Pipelines-1ESPT-ExDShared
-                  os: linux
-                  image: ubuntu-latest
-                steps:
-                  - checkout: self
-                    displayName: Checkout
-                    persistCredentials: false
+                    Write-Output -InputObject "Azure DevOps profile ID: $parsedId"
 
-                  - pwsh: ./.azure-devops/Assert-Release.ps1
-                    displayName: Validate Release
+      - stage: Release
+        displayName: Release
+        dependsOn: MarketplaceAuthDiagnostic
+        condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
+        jobs:
+          - job: Checks
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared
+              os: linux
+              image: ubuntu-latest
+            steps:
+              - checkout: self
+                displayName: Checkout
+                persistCredentials: false
 
-              - job: Release
-                dependsOn: Checks
-                templateContext:
-                  outputs:
-                    - output: adoExtension
-                      displayName: Release – Publish
-                      targetPath: $(Build.ArtifactStagingDirectory)/marketplace
-                      useV5: true
-                      connectTo: AzureRM
-                      connectedServiceNameAzureRM: PR Metrics Marketplace
-                      fileType: vsix
-                      vsixFile: $(Build.ArtifactStagingDirectory)/marketplace/ms-omex.PRMetrics.vsix
-                      updateTasksVersion: false
-                      updateTasksId: false
-                pool:
-                  name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
-                  os: linux
-                  image: ubuntu-latest
-                variables:
-                  - group: PR Metrics
-                steps:
-                  - checkout: self
-                    displayName: Checkout
-                    persistCredentials: false
+              - pwsh: ./.azure-devops/Assert-Release.ps1
+                displayName: Validate Release
 
-                  - task: UseNode@1
-                    displayName: Install Node.js
-                    inputs:
-                      versionSource: spec
-                      version: 24.18.1
+          - job: Release
+            dependsOn: Checks
+            templateContext:
+              outputs:
+                - output: adoExtension
+                  displayName: Release – Publish
+                  targetPath: $(Build.ArtifactStagingDirectory)/marketplace
+                  useV5: true
+                  connectTo: AzureRM
+                  connectedServiceNameAzureRM: PR Metrics Marketplace
+                  fileType: vsix
+                  vsixFile: $(Build.ArtifactStagingDirectory)/marketplace/ms-omex.PRMetrics.vsix
+                  updateTasksVersion: false
+                  updateTasksId: false
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
+              os: linux
+              image: ubuntu-latest
+            variables:
+              - group: PR Metrics
+            steps:
+              - checkout: self
+                displayName: Checkout
+                persistCredentials: false
 
-                  - pwsh: |
-                      $npmConfig = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath '.npmrc'
-                      Set-Content -LiteralPath $npmConfig -Value @(
-                          'ignore-scripts=true'
-                          'registry=https://pkgs.dev.azure.com/office/_packaging/Office/npm/registry/'
-                          'always-auth=true'
-                      )
-                    displayName: npm – Configure the Package Feed
+              - task: UseNode@1
+                displayName: Install Node.js
+                inputs:
+                  versionSource: spec
+                  version: 24.18.1
 
-                  - task: npmAuthenticate@0
-                    displayName: npm – Authenticate
-                    inputs:
-                      workingFile: $(Build.SourcesDirectory)/.npmrc
+              - pwsh: |
+                  $npmConfig = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath '.npmrc'
+                  Set-Content -LiteralPath $npmConfig -Value @(
+                      'ignore-scripts=true'
+                      'registry=https://pkgs.dev.azure.com/office/_packaging/Office/npm/registry/'
+                      'always-auth=true'
+                  )
+                displayName: npm – Configure the Package Feed
 
-                  - task: Npm@1
-                    displayName: npm – Install Dependencies
-                    inputs:
-                      command: ci
+              - task: npmAuthenticate@0
+                displayName: npm – Authenticate
+                inputs:
+                  workingFile: $(Build.SourcesDirectory)/.npmrc
 
-                  - task: Npm@1
-                    displayName: npm – Build Release
-                    inputs:
-                      command: custom
-                      customCommand: run build:release
+              - task: Npm@1
+                displayName: npm – Install Dependencies
+                inputs:
+                  command: ci
 
-                  - pwsh: ./.azure-devops/New-ReleaseVsix.ps1
-                    displayName: Release – Create
+              - task: Npm@1
+                displayName: npm – Build Release
+                inputs:
+                  command: custom
+                  customCommand: run build:release
 
-                  - task: EsrpCodeSigning@6
-                    displayName: ESRP CodeSigning
-                    inputs:
-                      # Signing details are stored within the PR Metrics variable group.
-                      ConnectedServiceName: OmexCodeSigningESRP-Torus
-                      AppRegistrationClientId: $(CodeSigningAppRegistrationClientId)
-                      AppRegistrationTenantId: $(CodeSigningAppRegistrationTenantId)
-                      AuthAKVName: $(CodeSigningAuthAKVName)
-                      AuthSignCertName: $(CodeSigningAuthSignCertName)
-                      EsrpClientId: $(CodeSigningEsrpClientId)
-                      UseMSIAuthentication: true
-                      FolderPath: $(Build.SourcesDirectory)
-                      Pattern: "*.vsix"
-                      signConfigType: inlineSignParams
-                      inlineOperation: |-
-                        [
-                          {
-                            "KeyCode": "CP-500813",
-                            "OperationCode": "AdoExtensionSign",
-                            "ToolName": "sign",
-                            "ToolVersion": "1.0",
-                            "Parameters": {}
-                          },
-                          {
-                            "KeyCode": "CP-500813",
-                            "OperationCode": "AdoExtensionVerify",
-                            "ToolName": "sign",
-                            "ToolVersion": "1.0",
-                            "Parameters": {}
-                          }
-                        ]
-                      SessionTimeout: 30
+              - pwsh: ./.azure-devops/New-ReleaseVsix.ps1
+                displayName: Release – Create
 
-                  - pwsh: |
-                      $stagingDirectory = Join-Path -Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY -ChildPath 'marketplace'
-                      New-Item -Path $stagingDirectory -ItemType Directory -Force | Out-Null
-                      $vsix = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath 'ms-omex.PRMetrics.vsix'
-                      Copy-Item -LiteralPath $vsix -Destination $stagingDirectory
-                    displayName: Stage Signed VSIX
+              - task: EsrpCodeSigning@6
+                displayName: ESRP CodeSigning
+                inputs:
+                  # Signing details are stored within the PR Metrics variable group.
+                  ConnectedServiceName: OmexCodeSigningESRP-Torus
+                  AppRegistrationClientId: $(CodeSigningAppRegistrationClientId)
+                  AppRegistrationTenantId: $(CodeSigningAppRegistrationTenantId)
+                  AuthAKVName: $(CodeSigningAuthAKVName)
+                  AuthSignCertName: $(CodeSigningAuthSignCertName)
+                  EsrpClientId: $(CodeSigningEsrpClientId)
+                  UseMSIAuthentication: true
+                  FolderPath: $(Build.SourcesDirectory)
+                  Pattern: "*.vsix"
+                  signConfigType: inlineSignParams
+                  inlineOperation: |-
+                    [
+                      {
+                        "KeyCode": "CP-500813",
+                        "OperationCode": "AdoExtensionSign",
+                        "ToolName": "sign",
+                        "ToolVersion": "1.0",
+                        "Parameters": {}
+                      },
+                      {
+                        "KeyCode": "CP-500813",
+                        "OperationCode": "AdoExtensionVerify",
+                        "ToolName": "sign",
+                        "ToolVersion": "1.0",
+                        "Parameters": {}
+                      }
+                    ]
+                  SessionTimeout: 30
+
+              - pwsh: |
+                  $stagingDirectory = Join-Path -Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY -ChildPath 'marketplace'
+                  New-Item -Path $stagingDirectory -ItemType Directory -Force | Out-Null
+                  $vsix = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath 'ms-omex.PRMetrics.vsix'
+                  Copy-Item -LiteralPath $vsix -Destination $stagingDirectory
+                displayName: Stage Signed VSIX
