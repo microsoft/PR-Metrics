@@ -77,6 +77,13 @@ identity federation. Only the release pipeline can use this connection. The
 managed identity needs access to the `ms-omex` Marketplace publisher to update
 the extension. The separate ESRP connection handles signing.
 
+To get the managed identity's Azure DevOps profile ID, select **Run pipeline**
+for the release pipeline, choose `main`, and turn on **Diagnose Marketplace
+authentication only**. This mode does not build, sign, or publish the extension.
+Copy the ID from the **Get Azure DevOps Profile ID** step and add it as a
+Contributor under **Members** for the `ms-omex` Marketplace publisher. Remove
+the diagnostic after you confirm that the replacement identity can publish.
+
 The steps below are for authorized administrators who need to upload a task
 directly to an Azure DevOps organization, independently of Marketplace releases.
 Run them outside PR validation.
