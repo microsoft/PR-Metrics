@@ -68,7 +68,7 @@ extends:
                   targetPath: $(Build.ArtifactStagingDirectory)/marketplace
                   useV5: true
                   connectTo: AzureRM
-                  connectedServiceNameAzureRM: PR Metrics
+                  connectedServiceNameAzureRM: PR Metrics Marketplace
                   fileType: vsix
                   vsixFile: $(Build.ArtifactStagingDirectory)/marketplace/ms-omex.PRMetrics.vsix
                   updateTasksVersion: false
