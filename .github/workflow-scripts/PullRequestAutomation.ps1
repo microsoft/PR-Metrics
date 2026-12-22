@@ -175,7 +175,7 @@ function Get-AutomationSource
     $workflow.path -ceq '.github/workflows/build.yml' -and
     $run.id -eq $RunId -and $run.run_attempt -eq $RunAttempt -and
     $run.workflow_id -eq $workflow.id -and $run.path -ceq $workflow.path -and
-    $run.event -ceq 'pull_request' -and $run.status -ceq 'completed' -and
+    $run.status -ceq 'completed' -and
     $run.repository.id -eq $repository.id -and $run.head_repository.id -eq $repository.id -and
     (Test-AutomationSha -Value $run.head_sha)
     return [pscustomobject]@{ Valid = $valid; Repository = $repository; Run = $run }
@@ -188,7 +188,7 @@ function Get-PullRequestAutomationContext
     $source = Get-AutomationSource -RunId $RunId -RunAttempt $RunAttempt
     if (-not $source.Valid)
     {
-        return [pscustomobject]@{ Applicable = $false; Reason = 'Source workflow, event, attempt, or repository is not authorized.' }
+        return [pscustomobject]@{ Applicable = $false; Reason = 'Source workflow, attempt, or repository is not authorized.' }
     }
 
     $jobs = @(Get-AutomationPage -Path "repos/$env:GITHUB_REPOSITORY/actions/runs/$RunId/attempts/$RunAttempt/jobs" -Property 'jobs')
