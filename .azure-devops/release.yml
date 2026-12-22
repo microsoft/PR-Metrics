@@ -42,48 +42,8 @@ extends:
         enableExclusions: true
         exclusionPatterns: "*.js"
     stages:
-      - stage: MarketplaceAuthDiagnostic
-        displayName: Marketplace Authentication Diagnostic
-        condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
-        jobs:
-          - job: GetMarketplaceProfile
-            pool:
-              name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
-              os: linux
-              image: ubuntu-latest
-            steps:
-              - checkout: none
-
-              - task: AzureCLI@2
-                displayName: Get Azure DevOps Profile ID
-                inputs:
-                  azureSubscription: PR Metrics Marketplace
-                  scriptType: pscore
-                  scriptLocation: inlineScript
-                  addSpnToEnvironment: false
-                  useGlobalConfig: false
-                  visibleAzLogin: false
-                  inlineScript: |
-                    $profileId = az rest --method get `
-                        --url 'https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1' `
-                        --resource '499b84ac-1321-427f-aa17-267ca6975798' `
-                        --query id --output tsv --only-show-errors
-                    if ($LASTEXITCODE -ne 0)
-                    {
-                        throw "Azure DevOps profile lookup failed with exit code $LASTEXITCODE."
-                    }
-
-                    $parsedId = [guid]::Empty
-                    if ($profileId -isnot [string] -or -not [guid]::TryParseExact($profileId, 'D', [ref]$parsedId) -or $parsedId -eq [guid]::Empty)
-                    {
-                        throw 'Azure DevOps did not return a valid profile ID.'
-                    }
-
-                    Write-Output -InputObject "Azure DevOps profile ID: $parsedId"
-
       - stage: Release
         displayName: Release
-        dependsOn: MarketplaceAuthDiagnostic
         condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
         jobs:
           - job: Checks
@@ -157,6 +117,17 @@ extends:
 
               - pwsh: ./.azure-devops/New-ReleaseVsix.ps1
                 displayName: Release – Create
+
+              - task: AzureCLI@2
+                displayName: Get Azure DevOps Profile ID
+                inputs:
+                  azureSubscription: PR Metrics Marketplace
+                  scriptType: pscore
+                  scriptLocation: scriptPath
+                  scriptPath: $(Build.SourcesDirectory)/.azure-devops/Get-MarketplaceProfile.ps1
+                  addSpnToEnvironment: false
+                  useGlobalConfig: false
+                  visibleAzLogin: false
 
               - task: EsrpCodeSigning@6
                 displayName: ESRP CodeSigning
