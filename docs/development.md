@@ -72,6 +72,11 @@ write to live PRs. PR validation uses the task version already installed in the
 Azure DevOps organization. The [release pipeline][azurerelease] publishes the
 signed Marketplace extension.
 
+The release uses the `PR Metrics Marketplace` service connection with workload
+identity federation. Only the release pipeline can use this connection. The
+managed identity needs access to the `ms-omex` Marketplace publisher to update
+the extension. The separate ESRP connection handles signing.
+
 The steps below are for authorized administrators who need to upload a task
 directly to an Azure DevOps organization, independently of Marketplace releases.
 Run them outside PR validation.

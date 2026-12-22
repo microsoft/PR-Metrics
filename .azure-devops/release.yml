@@ -68,7 +68,7 @@ extends:
                   targetPath: $(Build.ArtifactStagingDirectory)/marketplace
                   useV5: true
                   connectTo: AzureRM
-                  connectedServiceNameAzureRM: PR Metrics
+                  connectedServiceNameAzureRM: PR Metrics Marketplace
                   fileType: vsix
                   vsixFile: $(Build.ArtifactStagingDirectory)/marketplace/ms-omex.PRMetrics.vsix
                   updateTasksVersion: false
@@ -117,6 +117,17 @@ extends:
 
               - pwsh: ./.azure-devops/New-ReleaseVsix.ps1
                 displayName: Release – Create
+
+              - task: AzureCLI@2
+                displayName: Get Azure DevOps Profile ID
+                inputs:
+                  azureSubscription: PR Metrics Marketplace
+                  scriptType: pscore
+                  scriptLocation: scriptPath
+                  scriptPath: $(Build.SourcesDirectory)/.azure-devops/Get-MarketplaceProfile.ps1
+                  addSpnToEnvironment: false
+                  useGlobalConfig: false
+                  visibleAzLogin: false
 
               - task: EsrpCodeSigning@6
                 displayName: ESRP CodeSigning
