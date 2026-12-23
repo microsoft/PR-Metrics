@@ -60,6 +60,7 @@ The codebase uses a unique dual-platform architecture with dependency injection:
 ```bash
 npm run build:debug    # Builds with source maps for debugging
 npm run build:release  # Production build with minification
+npm run build:vsix     # Packages the existing release with the local TFX CLI
 npm run build:package  # Creates dist/ for GitHub Action
 npm run lint           # ESLint with autofix (strict TypeScript rules)
 npm run test:fast      # Quick test run during development
@@ -70,8 +71,8 @@ npm run test:fast      # Quick test run during development
 - **Production**: `src/task/src/` - Main source code
 - **Tests**: `src/task/tests/` - Mirror source structure for test files
 - **Interfaces**: Separate `.d.ts` files for all major interfaces
-- **Build Outputs**: `debug/`, `release/` (git-ignored), `dist/` (committed for
-  GitHub Action)
+- **Build Outputs**: Git ignores `debug/`, `release/`, and
+  `ms-omex.PRMetrics.vsix`. The GitHub Action uses the tracked `dist/` files.
 
 ### Critical Git Command
 
@@ -80,13 +81,21 @@ The core functionality relies on:
 
 ### Release Versioning
 
-`.github/workflow-scripts/Update-Version.ps1` (run by the `release-initiate.yml`
-workflow) updates the version-bearing manifests and docs to the version
-**being released** (for example, `1.7.16`): `package.json`,
+The `release-initiate.yml` workflow runs
+`.github/workflow-scripts/Update-Version.ps1`. The script reads
+`.github/release-version.json` and updates the following files to the version
+**being released** (for example, `1.7.16`): `package.json`, `package-lock.json`,
 `src/vss-extension.json`, the `task.json` and `task.loc.json` task definitions,
 the `resources.resjson` strings, `constants.ts`, and `README.md`. A separate
 `release-initiate.yml` step, not the script, writes
 `.github/release-publish-trigger.txt` with that same release version.
+
+Both release pipelines run `.github/workflow-scripts/Get-ReleaseVersion.ps1`
+before building to check the marker against the package, lockfile, extension,
+and task manifests. Both use `npm run build:vsix`. GitHub Actions uses the
+validated version for the release tag and publishes the Cosign bundle and
+provenance with the release. Azure Pipelines uses ESRP and
+`PR Metrics Marketplace` to sign and publish a separate VSIX.
 
 `.github/release-version.json` is the deliberate exception. It holds the
 **next** release version, so the script sets its `patch` one higher than the

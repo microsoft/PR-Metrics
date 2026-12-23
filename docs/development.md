@@ -21,8 +21,9 @@ treated as such. For example, the task should not be used to replace
 comprehensive and thorough code coverage metrics. Instead, the task should
 merely be considered a guideline for influencing optimal PR behavior.
 
-The task can be built using `npm run build` from the repository root.
-`npm run clean` can be used to clean the build outputs.
+Run `npm run build` from the repository root to build the task. `npm run clean`
+removes `debug`, `release`, and `ms-omex.PRMetrics.vsix`. It keeps the tracked
+GitHub Action files in `dist`.
 
 The repository-root [`.npmrc`][npmrc] does not set a registry. npm uses the
 public registry by default, so local development needs no registry setup. See
@@ -65,39 +66,57 @@ although the functionality in these is currently scoped to the requirements of
 this project. Therefore, reuse would likely entail the expansion of the
 interfaces to add additional methods, while retaining the same access pattern.
 
+## Building and Publishing Releases
+
+Run `Release – Initiate` on `main` to open a release PR. The workflow writes the
+release version to `.github/release-publish-trigger.txt` and advances
+`.github/release-version.json` to the next version. When the marker changes on
+`main`, GitHub Actions and Azure Pipelines start separate release builds.
+
+Before building, each pipeline runs
+`.github/workflow-scripts/Get-ReleaseVersion.ps1`. The marker must contain one
+stable `Major.Minor.Patch` version that matches the package, both lockfile
+versions, the extension manifest, and both task manifests. GitHub Actions uses
+this version for the release tag.
+
+To build the VSIX locally without signing or publishing it, run:
+
+```bash
+npm run build:release
+npm run build:vsix
+```
+
+The second command packages `release` as `ms-omex.PRMetrics.vsix` in the
+repository root. GitHub Actions signs the VSIX with Cosign and publishes it with
+its [verification files][verification] and software bill of materials. Azure
+Pipelines signs and verifies its own VSIX before publishing it to the Visual
+Studio Marketplace.
+
 ## Deploying to Azure Pipelines
 
-The Azure Pipelines validation jobs do not upload a task on merges to `main` or
-write to live PRs. PR validation uses the task version already installed in the
-Azure DevOps organization. The [release pipeline][azurerelease] publishes the
-signed Marketplace extension.
+Only the [release pipeline][azurerelease] can use the `PR Metrics Marketplace`
+service connection. It uses workload identity federation to get an Azure DevOps
+access token. The managed identity also needs permission to update the extension
+for the `ms-omex` publisher.
 
-The release uses the `PR Metrics Marketplace` service connection with workload
-identity federation. Only the release pipeline can use this connection. The
-managed identity needs access to the `ms-omex` Marketplace publisher to update
-the extension. The separate ESRP connection handles signing.
+PR and production builds do not upload tasks or write to live PRs. The
+production build skips branches other than `main`.
 
 The steps below are for authorized administrators who need to upload a task
 directly to an Azure DevOps organization, independently of Marketplace releases.
 Run them outside PR validation.
 
-1. Acquire administrator access to the server to which you wish to deploy.
-1. Install [tfx-cli][tfxcli] using [npm][npm] via the command-line
-   `npm install -g tfx-cli`.
-1. Sign in to the server using:
-
-   ```batchfile
-   tfx login --service-url https://<account>.visualstudio.com/DefaultCollection --token <PAT>
-   ```
-
-   You can generate a PAT with at least the "Agent Pools (Read & manage)" scope
-   by following the [PAT generation instructions][tfxpat]. This will only need
-   to be performed the first time you use tfx-cli.
-
-1. To build and deploy, from the repository root, run `npm run deploy`.
-
-The deployment command attempts to delete the existing task before it uploads
-the replacement.
+1. Confirm that you have administrator access to the target organization.
+1. From the repository root, run `npm ci` to install the local
+   [TFX CLI][tfxcli].
+1. Run `node node_modules/tfx-cli login`. At the prompts, enter the service URL
+   and a [personal access token][tfxpat] with the "Agent Pools (Read & manage)"
+   scope. TFX caches the token on disk in plain text. Use a private account on a
+   trusted computer.
+1. Run `npm run deploy`. This command attempts to delete the existing task
+   before it uploads the replacement.
+1. Run `node node_modules/tfx-cli logout` to clear the cached credential, even
+   if the deployment failed.
 
 ## Testing
 
@@ -174,7 +193,6 @@ outputted by default irrespective of the value of the `system.debug` variable.
 [githubrunnerinvoker]: ../src/task/src/runners/gitHubRunnerInvoker.ts
 [integration]: ../scripts/integration/run.ts
 [mocha]: https://mochajs.org/
-[npm]: https://www.npmjs.com/
 [npmrc]: https://github.com/microsoft/PR-Metrics/blob/main/.npmrc
 [octokit]: https://github.com/octokit
 [reposfolder]: ../src/task/src/repos/
@@ -187,3 +205,4 @@ outputted by default irrespective of the value of the `system.debug` variable.
 [tsmockito]: https://github.com/NagRock/ts-mockito
 [typedoc]: https://typedoc.org/
 [typescript]: https://www.typescriptlang.org/
+[verification]: verification.md

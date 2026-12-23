@@ -20,7 +20,7 @@ defaults:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.repository == 'microsoft/PR-Metrics' && github.ref == 'refs/heads/main'
     name: Build and Sign
     runs-on: ubuntu-latest
     permissions:
@@ -29,11 +29,18 @@ jobs:
       id-token: write
     outputs:
       artifact-id: ${{ steps.release-artifact.outputs.artifact-id }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Validate Release
+        id: version
+        run: |
+          $version = .github/workflow-scripts/Get-ReleaseVersion.ps1
+          "tag=v$version" >> $env:GITHUB_OUTPUT
 
       - name: Install Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -47,8 +54,7 @@ jobs:
         run: npm sbom --sbom-format cyclonedx --sbom-type library > "${{ github.workspace }}/ms-omex.PRMetrics.sbom.cdx.json"
 
       - name: Release – Create
-        run: npx tfx-cli extension create --manifest-globs vss-extension.json --output-path ../ms-omex.PRMetrics.vsix
-        working-directory: ${{ github.workspace }}/release
+        run: npm run build:vsix
 
       - name: Attest Build Provenance
         id: provenance
@@ -91,18 +97,13 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     environment: app-publishing
-    permissions:
-      contents: read
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.sha }}
-
-      - name: Get Version
-        id: version
-        run: .github/workflow-scripts/Get-ReleaseTag.ps1
+      - name: Validate Release Artifact ID
+        run: |
+          if ($env:RELEASE_ARTIFACT_ID -cnotmatch '^[1-9][0-9]*\z')
+          {
+              throw 'Expected one release artifact ID from the build job.'
+          }
         env:
           RELEASE_ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
 
@@ -122,16 +123,6 @@ jobs:
           permission-contents: write
           permission-discussions: write
 
-      - name: Generate Release Notes
-        run: >-
-          gh api repos/${{ github.repository }}/releases/generate-notes
-          -f tag_name="$env:VERSION"
-          -f target_commitish=${{ github.sha }}
-          --jq '.body' > release-notes.md
-        env:
-          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-          VERSION: ${{ steps.version.outputs.VERSION }}
-
       - name: GitHub Release
         run: >-
           gh release create "$env:VERSION"
@@ -139,10 +130,11 @@ jobs:
           "release-assets/ms-omex.PRMetrics.vsix.intoto.jsonl"
           "release-assets/ms-omex.PRMetrics.vsix.sigstore.json"
           "release-assets/ms-omex.PRMetrics.sbom.cdx.json"
+          --repo "$env:GITHUB_REPOSITORY"
           --title "Release $env:VERSION"
           --target "${{ github.sha }}"
-          --notes-file release-notes.md
+          --generate-notes
           --discussion-category "Releases"
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-          VERSION: ${{ steps.version.outputs.VERSION }}
+          VERSION: ${{ needs.build.outputs.tag }}

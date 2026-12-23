@@ -6,9 +6,6 @@ parameters:
   - name: production
     type: boolean
     default: false
-  - name: integrationTests
-    type: boolean
-    default: false
 
 stages:
   - stage: Build
@@ -23,7 +20,7 @@ stages:
           os: linux
           image: ubuntu-latest
         steps:
-          - template: pr-npm-steps.yml
+          - template: npm-steps.yml
 
           - task: Npm@1
             displayName: npm – Lint
@@ -45,10 +42,9 @@ stages:
           os: linux
           image: ubuntu-latest
         steps:
-          - template: pr-metrics-test-steps.yml
+          - template: test-steps.yml
             parameters:
-              integrationTests: ${{ parameters.integrationTests }}
-              installedTaskTest: ${{ not(parameters.production) }}
+              pullRequest: ${{ not(parameters.production) }}
 
       - job: PRMetrics_Windows
         displayName: PR Metrics – Windows
@@ -58,10 +54,9 @@ stages:
           os: windows
           image: windows-latest
         steps:
-          - template: pr-metrics-test-steps.yml
+          - template: test-steps.yml
             parameters:
-              integrationTests: ${{ parameters.integrationTests }}
-              installedTaskTest: ${{ not(parameters.production) }}
+              pullRequest: ${{ not(parameters.production) }}
 
       - job: Validation
         displayName: Validation

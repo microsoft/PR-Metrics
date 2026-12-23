@@ -17,7 +17,6 @@ steps:
   - task: UseNode@1
     displayName: Install Node.js
     inputs:
-      versionSource: spec
       version: 24.18.1
 
   - task: Npm@1

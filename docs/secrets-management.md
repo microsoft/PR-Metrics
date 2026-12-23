@@ -20,15 +20,22 @@ pipelines.
   The live GitHub Actions job uses its limited native `GITHUB_TOKEN`.
   Integration tests use a dummy value and simulated repository APIs. Azure PR
   validation must not have access to the production signing service connection.
-- **ESRP service connection**: Code signing for Azure DevOps marketplace
-  releases. Azure DevOps pipeline-scoped.
+- **ESRP service connection**: `OmexCodeSigningESRP-Torus` signs and verifies
+  the Marketplace VSIX. The `PR Metrics` variable group supplies the signing
+  settings.
+- **Marketplace service connection**: Only the Azure release pipeline can use
+  `PR Metrics Marketplace`. It uses workload identity federation to obtain a
+  short-lived Azure DevOps token for the `ms-omex` publisher.
 
 ## Storage
 
 All secrets are stored exclusively in platform-managed secret stores:
 
 - **GitHub Secrets**: The App key is an environment secret, not a repository
-  secret. Only the protected `main` branch can use `app-publishing`.
+  secret. Only the protected `main` branch can use `app-publishing`. GitHub
+  writers use this key to mint App tokens. They do not need Azure Key Vault
+  access. The GitHub release build uses OIDC for provenance and Cosign, not for
+  App authentication.
 - **Azure DevOps Variable Groups and Service Connections**: Pipeline-scoped
   secrets for Azure DevOps builds and releases. Managed through Azure DevOps
   project settings with role-based access controls.
@@ -57,11 +64,12 @@ or App-token mint step. Its PR Metrics job builds and runs the candidate action
 with `contents: read` and `pull-requests: write`. Native workflow tokens must
 not be allowed to approve pull requests or bypass protected `main`.
 
-The `pr-automation.yml` controller uses `workflow_run` and checks out only its
-immutable default-branch workflow SHA. It validates the source Build workflow,
-repository, event, attempt, PR, branch, and head SHA through authenticated API
-metadata. It does not trust PR numbers or branch names supplied in artifacts.
-Forks are not eligible for privileged automation.
+The `pr-automation.yml` controller ignores Build runs from `main`. It processes
+only builds from a `pull_request` event and checks out its own workflow SHA from
+protected `main`. It validates the source Build workflow, repository, event,
+attempt, PR, branch, and head SHA through authenticated API metadata. It does
+not trust PR numbers or branch names supplied in artifacts. Forks are not
+eligible for privileged automation.
 
 Only the controller's separate generated-commit and approval jobs use the
 `app-publishing` environment. They mint fixed `contents: write` and
@@ -79,6 +87,11 @@ A failed-job rerun can reuse a successful producer from the same run and source
 SHA only after validating that earlier attempt. The artifact keeps its original
 producer attempt and time bounds. If Update Code ran again, its new artifact is
 required; an earlier artifact is not a fallback.
+
+For a non-empty patch, `Validate Automation` uploads a validated copy and passes
+its artifact ID to `Generate Changes`. A retry uses the ID from the successful
+validation attempt. The controller evaluates approval only after it validates an
+empty patch or records a generated commit and its provenance.
 
 Dependabot approval requires verified bot identity, GitHub's verified signature
 and committer metadata, and the complete PR commit history. Generated
@@ -122,8 +135,10 @@ exposure:
 
 - [Gitleaks][gitleaks] scans every pull request for accidentally committed
   secrets via [Super-Linter][superlinter].
-- Secrets are passed to processes via environment variables, not command-line
-  arguments, preventing exposure in process listings.
+- The PR Metrics task receives tokens through environment variables. The Azure
+  release script checks the Azure CLI result, registers the token for masking,
+  and passes it to Node.js through standard input. Node.js supplies the token to
+  TFX without putting it on the operating system command line.
 - CI/CD pipeline logs are configured to mask secret values automatically.
 - The [security assessment][securityassessment] identifies access token
   exposure as a tracked threat with specific mitigations.

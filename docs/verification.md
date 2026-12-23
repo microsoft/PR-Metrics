@@ -6,7 +6,7 @@ these security features.
 
 ## Available Security Features
 
-Each release of PR Metrics includes:
+Each GitHub release of PR Metrics includes:
 
 1. **Build Provenance Attestation**: Verifiable proof that the artifact was
    built by GitHub Actions in this repository
@@ -15,8 +15,13 @@ Each release of PR Metrics includes:
 
 The [GitHub Releases page][releases] provides the VSIX
 (`ms-omex.PRMetrics.vsix`), its Cosign signature bundle
-(`ms-omex.PRMetrics.vsix.sigstore.json`), and the SLSA build provenance bundle
-(`ms-omex.PRMetrics.vsix.intoto.jsonl`).
+(`ms-omex.PRMetrics.vsix.sigstore.json`), the SLSA build provenance bundle
+(`ms-omex.PRMetrics.vsix.intoto.jsonl`), and a CycloneDX software bill of
+materials (`ms-omex.PRMetrics.sbom.cdx.json`).
+
+Use these bundles only with the VSIX from the same GitHub release. Azure
+Pipelines builds a separate VSIX for the Visual Studio Marketplace and signs it
+with ESRP.
 
 ## Verifying Build Provenance Attestation
 

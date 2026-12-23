@@ -29,36 +29,34 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    env:
-      SAME_REPOSITORY_PR: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
-      - if: env.SAME_REPOSITORY_PR != 'true'
-        name: Report No Work for Fork
+      - name: Report No Work for Fork
+        if: &fork github.event.pull_request.head.repo.full_name != github.repository
         run: Write-Output -InputObject 'PR Metrics does not update fork pull requests.'
 
-      - if: env.SAME_REPOSITORY_PR == 'true'
-        name: Checkout
+      - name: Checkout
+        if: &same-repo github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - if: env.SAME_REPOSITORY_PR == 'true'
-        name: Install Node.js
+      - name: Install Node.js
+        if: *same-repo
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.18.1
 
-      - if: env.SAME_REPOSITORY_PR == 'true'
-        name: npm – Install Dependencies
+      - name: npm – Install Dependencies
+        if: *same-repo
         run: npm ci
 
-      - if: env.SAME_REPOSITORY_PR == 'true'
-        name: npm – Build Candidate
+      - name: npm – Build Candidate
+        if: *same-repo
         run: npm run build:package:no-install
 
-      - if: env.SAME_REPOSITORY_PR == 'true'
-        name: PR Metrics
+      - name: PR Metrics
+        if: *same-repo
         # Run the candidate package built in this checkout.
         run: node dist/index.mjs
         env:
@@ -69,63 +67,60 @@ jobs:
             !package-lock.json
 
   update-code:
+    if: github.event_name == 'pull_request'
     name: Update Code
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    env:
-      GENERATE_CHANGES: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-    outputs:
-      changes-present: ${{ steps.git-test-for-changes.outputs.CHANGES_PRESENT }}
     steps:
-      - if: env.GENERATE_CHANGES != 'true'
-        name: Report No Work for Fork
+      - name: Report No Work for Fork
+        if: *fork
         run: Write-Output -InputObject 'Update Code does not generate patches for fork pull requests.'
 
-      - if: env.GENERATE_CHANGES == 'true'
-        name: Checkout
+      - name: Checkout
+        if: *same-repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha }}
 
-      - if: env.GENERATE_CHANGES == 'true' && github.event_name == 'pull_request'
-        name: Git – Fetch Pull Request Merge Ref
+      - name: Git – Fetch Pull Request Merge Ref
+        if: *same-repo
         run: git fetch --no-tags origin "+$env:GITHUB_REF`:$env:GITHUB_REF"
 
-      - if: env.GENERATE_CHANGES == 'true'
-        name: Install Node.js
+      - name: Install Node.js
+        if: *same-repo
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.18.1
 
-      - if: env.GENERATE_CHANGES == 'true'
-        name: npm – Install Dependencies
+      - name: npm – Install Dependencies
+        if: *same-repo
         run: npm ci
 
-      - if: env.GENERATE_CHANGES == 'true'
-        name: License – Truncate
+      - name: License – Truncate
+        if: *same-repo
         run: .github/workflow-scripts/Update-Licenses.ps1
 
-      - if: env.GENERATE_CHANGES == 'true'
-        name: License – Generate Third-Party Licenses
+      - name: License – Generate Third-Party Licenses
+        if: *same-repo
         run: npx generate-license-file --input package.json --output third-party-licenses.txt --overwrite --eol lf --ci --no-spinner
 
-      - if: env.GENERATE_CHANGES == 'true'
-        name: License – Update LICENSE.txt
+      - name: License – Update LICENSE.txt
+        if: *same-repo
         run: .github/workflow-scripts/Update-ThirdPartyNotices.ps1
 
-      - if: env.GENERATE_CHANGES == 'true'
-        name: npm – Lint
+      - name: npm – Lint
+        if: *same-repo
         run: npm run lint
 
-      - if: env.GENERATE_CHANGES == 'true'
-        name: npm – Build Package
+      - name: npm – Build Package
+        if: *same-repo
         run: npm run build:package:no-install
 
-      - if: env.GENERATE_CHANGES == 'true'
-        name: Super-Linter
+      - name: Super-Linter
+        if: *same-repo
         uses: super-linter/super-linter@2da136927bd4a73596db63044b504547c62cb854 # v9.0.0
         env:
           ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT: false
@@ -150,18 +145,21 @@ jobs:
           VALIDATE_PYTHON_BLACK: false
           VALIDATE_TYPESCRIPT_ES: false
 
-      - if: env.GENERATE_CHANGES == 'true'
-        name: Git – Create Changes Patch
-        id: git-test-for-changes
-        run: .github/workflow-scripts/New-GeneratedChangesPatch.ps1
+      - name: Git – Stage Generated Changes
+        if: *same-repo
+        run: git add -A
 
-      - if: env.GENERATE_CHANGES == 'true' && github.event_name == 'pull_request'
-        name: Git – Upload Changes Patch
+      - name: Git – Create Changes Patch
+        if: *same-repo
+        run: git diff --cached --binary --output="$env:RUNNER_TEMP/generated-changes.patch"
+
+      - name: Git – Upload Changes Patch
+        if: *same-repo
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: generated-changes-v2-${{ github.run_attempt }}
           if-no-files-found: error
-          path: generated/generated-changes.patch
+          path: ${{ runner.temp }}/generated-changes.patch
           retention-days: 1
 
   build:
@@ -229,14 +227,14 @@ jobs:
           if-no-files-found: error
 
       - name: Release – Create
-        run: npx tfx-cli extension create --manifest-globs vss-extension.json --output-path ../ms-omex.PRMetrics.vsix
-        working-directory: ${{ github.workspace }}/release
+        run: npm run build:vsix
 
       - name: Release – Upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: PRMetrics
           path: ${{ github.workspace }}/ms-omex.PRMetrics.vsix
+          if-no-files-found: error
 
   validate:
     name: Validate

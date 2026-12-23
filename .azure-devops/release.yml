@@ -46,33 +46,7 @@ extends:
         displayName: Release
         condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
         jobs:
-          - job: Checks
-            pool:
-              name: Azure-Pipelines-1ESPT-ExDShared
-              os: linux
-              image: ubuntu-latest
-            steps:
-              - checkout: self
-                displayName: Checkout
-                persistCredentials: false
-
-              - pwsh: ./.azure-devops/Assert-Release.ps1
-                displayName: Validate Release
-
           - job: Release
-            dependsOn: Checks
-            templateContext:
-              outputs:
-                - output: adoExtension
-                  displayName: Release – Publish
-                  targetPath: $(Build.ArtifactStagingDirectory)/marketplace
-                  useV5: true
-                  connectTo: AzureRM
-                  connectedServiceNameAzureRM: PR Metrics Marketplace
-                  fileType: vsix
-                  vsixFile: $(Build.ArtifactStagingDirectory)/marketplace/ms-omex.PRMetrics.vsix
-                  updateTasksVersion: false
-                  updateTasksId: false
             pool:
               name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
               os: linux
@@ -80,54 +54,22 @@ extends:
             variables:
               - group: PR Metrics
             steps:
-              - checkout: self
-                displayName: Checkout
-                persistCredentials: false
+              - template: npm-steps.yml
 
-              - task: UseNode@1
-                displayName: Install Node.js
-                inputs:
-                  versionSource: spec
-                  version: 24.18.1
-
-              - pwsh: |
-                  $npmConfig = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath '.npmrc'
-                  Set-Content -LiteralPath $npmConfig -Value @(
-                      'ignore-scripts=true'
-                      'registry=https://pkgs.dev.azure.com/office/_packaging/Office/npm/registry/'
-                      'always-auth=true'
-                  )
-                displayName: npm – Configure the Package Feed
-
-              - task: npmAuthenticate@0
-                displayName: npm – Authenticate
-                inputs:
-                  workingFile: $(Build.SourcesDirectory)/.npmrc
-
-              - task: Npm@1
-                displayName: npm – Install Dependencies
-                inputs:
-                  command: ci
+              - pwsh: ./.github/workflow-scripts/Get-ReleaseVersion.ps1
+                displayName: Validate Release Version
 
               - task: Npm@1
                 displayName: npm – Build Release
                 inputs:
                   command: custom
-                  customCommand: run build:release
+                  customCommand: run build:release:no-install
 
-              - pwsh: ./.azure-devops/New-ReleaseVsix.ps1
+              - task: Npm@1
                 displayName: Release – Create
-
-              - task: AzureCLI@2
-                displayName: Get Azure DevOps Profile ID
                 inputs:
-                  azureSubscription: PR Metrics Marketplace
-                  scriptType: pscore
-                  scriptLocation: scriptPath
-                  scriptPath: $(Build.SourcesDirectory)/.azure-devops/Get-MarketplaceProfile.ps1
-                  addSpnToEnvironment: false
-                  useGlobalConfig: false
-                  visibleAzLogin: false
+                  command: custom
+                  customCommand: run build:vsix
 
               - task: EsrpCodeSigning@6
                 displayName: ESRP CodeSigning
@@ -141,7 +83,7 @@ extends:
                   EsrpClientId: $(CodeSigningEsrpClientId)
                   UseMSIAuthentication: true
                   FolderPath: $(Build.SourcesDirectory)
-                  Pattern: "*.vsix"
+                  Pattern: ms-omex.PRMetrics.vsix
                   signConfigType: inlineSignParams
                   inlineOperation: |-
                     [
@@ -162,9 +104,11 @@ extends:
                     ]
                   SessionTimeout: 30
 
-              - pwsh: |
-                  $stagingDirectory = Join-Path -Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY -ChildPath 'marketplace'
-                  New-Item -Path $stagingDirectory -ItemType Directory -Force | Out-Null
-                  $vsix = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath 'ms-omex.PRMetrics.vsix'
-                  Copy-Item -LiteralPath $vsix -Destination $stagingDirectory
-                displayName: Stage Signed VSIX
+              - task: AzureCLI@3
+                displayName: Release – Publish
+                inputs:
+                  connectionType: azureRM
+                  azureSubscription: PR Metrics Marketplace
+                  scriptType: pscore
+                  scriptLocation: scriptPath
+                  scriptPath: .azure-devops/Publish-Extension.ps1
