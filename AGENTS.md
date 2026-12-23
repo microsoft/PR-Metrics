@@ -90,12 +90,12 @@ the `resources.resjson` strings, `constants.ts`, and `README.md`. A separate
 `release-initiate.yml` step, not the script, writes
 `.github/release-publish-trigger.txt` with that same release version.
 
-Both release pipelines use `npm run build:vsix`. GitHub Actions runs
-`.github/workflow-scripts/Get-ReleaseVersion.ps1` to get the release tag version
-and validate the marker against the package, lockfile, extension, and task
-manifests. GitHub publishes the Cosign bundle and provenance with the release.
-Azure Pipelines uses ESRP and `PR Metrics Marketplace` to sign and publish a
-separate VSIX.
+Both release pipelines run `.github/workflow-scripts/Get-ReleaseVersion.ps1`
+before building to check the marker against the package, lockfile, extension,
+and task manifests. Both use `npm run build:vsix`. GitHub Actions uses the
+validated version for the release tag and publishes the Cosign bundle and
+provenance with the release. Azure Pipelines uses ESRP and
+`PR Metrics Marketplace` to sign and publish a separate VSIX.
 
 `.github/release-version.json` is the deliberate exception. It holds the
 **next** release version, so the script sets its `patch` one higher than the

@@ -73,11 +73,11 @@ release version to `.github/release-publish-trigger.txt` and advances
 `.github/release-version.json` to the next version. When the marker changes on
 `main`, GitHub Actions and Azure Pipelines start separate release builds.
 
-GitHub Actions runs `.github/workflow-scripts/Get-ReleaseVersion.ps1` to get the
-version for the release tag. The script checks the marker against the package,
-both lockfile versions, the extension manifest, and both task manifests. The
-marker must contain one stable `Major.Minor.Patch` version. Azure Pipelines uses
-the marker only to trigger the release build.
+Before building, each pipeline runs
+`.github/workflow-scripts/Get-ReleaseVersion.ps1`. The marker must contain one
+stable `Major.Minor.Patch` version that matches the package, both lockfile
+versions, the extension manifest, and both task manifests. GitHub Actions uses
+this version for the release tag.
 
 To build the VSIX locally without signing or publishing it, run:
 

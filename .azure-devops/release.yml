@@ -56,6 +56,9 @@ extends:
             steps:
               - template: npm-steps.yml
 
+              - pwsh: ./.github/workflow-scripts/Get-ReleaseVersion.ps1
+                displayName: Validate Release Version
+
               - task: Npm@1
                 displayName: npm – Build Release
                 inputs:
