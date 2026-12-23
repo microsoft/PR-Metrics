@@ -61,18 +61,6 @@ extends:
 
           - job: Release
             dependsOn: Checks
-            templateContext:
-              outputs:
-                - output: adoExtension
-                  displayName: Release – Publish
-                  targetPath: $(Build.ArtifactStagingDirectory)/marketplace
-                  useV5: true
-                  connectTo: AzureRM
-                  connectedServiceNameAzureRM: PR Metrics Marketplace
-                  fileType: vsix
-                  vsixFile: $(Build.ArtifactStagingDirectory)/marketplace/ms-omex.PRMetrics.vsix
-                  updateTasksVersion: false
-                  updateTasksId: false
             pool:
               name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
               os: linux
@@ -90,14 +78,13 @@ extends:
                   versionSource: spec
                   version: 24.18.1
 
-              - pwsh: |
-                  $npmConfig = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath '.npmrc'
-                  Set-Content -LiteralPath $npmConfig -Value @(
-                      'ignore-scripts=true'
-                      'registry=https://pkgs.dev.azure.com/office/_packaging/Office/npm/registry/'
-                      'always-auth=true'
-                  )
-                displayName: npm – Configure the Package Feed
+              - bash: |
+                  {
+                    echo "ignore-scripts=true"
+                    echo "registry=https://pkgs.dev.azure.com/office/_packaging/Office/npm/registry/"
+                    echo "always-auth=true"
+                  } > "$(Build.SourcesDirectory)/.npmrc"
+                displayName: npm – Point at Office Feed
 
               - task: npmAuthenticate@0
                 displayName: npm – Authenticate
@@ -115,19 +102,9 @@ extends:
                   command: custom
                   customCommand: run build:release
 
-              - pwsh: ./.azure-devops/New-ReleaseVsix.ps1
+              - bash: npx tfx extension create --manifest-globs vss-extension.json --output-path ../ms-omex.PRMetrics.vsix
                 displayName: Release – Create
-
-              - task: AzureCLI@2
-                displayName: Get Azure DevOps Profile ID
-                inputs:
-                  azureSubscription: PR Metrics Marketplace
-                  scriptType: pscore
-                  scriptLocation: scriptPath
-                  scriptPath: $(Build.SourcesDirectory)/.azure-devops/Get-MarketplaceProfile.ps1
-                  addSpnToEnvironment: false
-                  useGlobalConfig: false
-                  visibleAzLogin: false
+                workingDirectory: $(Build.SourcesDirectory)/release
 
               - task: EsrpCodeSigning@6
                 displayName: ESRP CodeSigning
@@ -162,9 +139,13 @@ extends:
                     ]
                   SessionTimeout: 30
 
-              - pwsh: |
-                  $stagingDirectory = Join-Path -Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY -ChildPath 'marketplace'
-                  New-Item -Path $stagingDirectory -ItemType Directory -Force | Out-Null
-                  $vsix = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath 'ms-omex.PRMetrics.vsix'
-                  Copy-Item -LiteralPath $vsix -Destination $stagingDirectory
-                displayName: Stage Signed VSIX
+              - task: AzureCLI@3
+                displayName: Release – Publish
+                inputs:
+                  connectionType: azureRM
+                  azureSubscription: PR Metrics Marketplace
+                  scriptType: pscore
+                  scriptLocation: inlineScript
+                  inlineScript: |
+                    $AccessToken = az account get-access-token --query accessToken --resource 499b84ac-1321-427f-aa17-267ca6975798 -o tsv
+                    npx tfx extension publish --service-url https://marketplace.visualstudio.com/ --token $AccessToken --vsix ms-omex.PRMetrics.vsix
