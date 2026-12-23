@@ -175,7 +175,7 @@ function Get-AutomationSource
     $workflow.path -ceq '.github/workflows/build.yml' -and
     $run.id -eq $RunId -and $run.run_attempt -eq $RunAttempt -and
     $run.workflow_id -eq $workflow.id -and $run.path -ceq $workflow.path -and
-    $run.status -ceq 'completed' -and
+    $run.event -ceq 'pull_request' -and $run.status -ceq 'completed' -and
     $run.repository.id -eq $repository.id -and $run.head_repository.id -eq $repository.id -and
     (Test-AutomationSha -Value $run.head_sha)
     return [pscustomobject]@{ Valid = $valid; Repository = $repository; Run = $run }
@@ -376,15 +376,10 @@ function New-PullRequestGeneratedCommit
     [CmdletBinding()]
     param ([object] $Context, [string] $PatchPath)
 
-    if (-not $Context.PatchReady)
-    {
-        throw 'Update Code did not successfully produce a patch.'
-    }
-
     $null = Assert-AutomationHead -Context $Context
     if ((Get-Item -LiteralPath $PatchPath).Length -eq 0)
     {
-        return [pscustomobject]@{ GeneratedSha = ''; ProvenancePath = '' }
+        throw 'Expected a nonempty validated patch.'
     }
 
     if (-not (Test-AutomationId -Value $env:GITHUB_RUN_ID) -or -not (Test-AutomationId -Value $env:GITHUB_RUN_ATTEMPT))
@@ -411,7 +406,7 @@ function New-PullRequestGeneratedCommit
 
     if ($changes.Paths.Count -eq 0)
     {
-        return [pscustomobject]@{ GeneratedSha = ''; ProvenancePath = '' }
+        throw 'The validated patch did not change any files.'
     }
 
     $null = Assert-AutomationHead -Context $Context
@@ -730,7 +725,7 @@ $attempt = [int] $env:SOURCE_RUN_ATTEMPT
 if ($Mode -ceq 'Complete')
 {
     $source = Get-AutomationSource -RunId $runId -RunAttempt $attempt
-    if (-not $source.Valid -or ($env:PREPARE_RESULT -ceq 'success' -and $env:APPLICABLE -cne 'true'))
+    if (-not $source.Valid -or ($env:PREPARE_RESULT -ceq 'success' -and $env:PATCH_STATE -ceq 'not-applicable'))
     {
         Write-Output -InputObject 'No applicable same-repository automation to report.'
         return
@@ -749,18 +744,15 @@ if ($Mode -ceq 'Complete')
     $approvalDescription = 'Trusted approval did not complete.'
     if ($env:PREPARE_RESULT -ceq 'success')
     {
-        if ($env:PATCH_READY -ceq 'true' -and
-            (($env:HAS_CHANGES -ceq 'false' -and $env:GENERATE_RESULT -ceq 'skipped') -or $env:GENERATE_RESULT -ceq 'success'))
+        if ($env:PATCH_STATE -ceq 'empty' -and $env:GENERATE_RESULT -ceq 'skipped')
         {
             $commitState = 'success'
-            $commitDescription = if ($env:HAS_CHANGES -ceq 'false')
-            {
-                'No generated changes in the validated patch.'
-            }
-            else
-            {
-                'Generated changes committed with bound provenance.'
-            }
+            $commitDescription = 'No generated changes in the validated patch.'
+        }
+        elseif ($env:PATCH_STATE -ceq 'changes' -and $env:GENERATE_RESULT -ceq 'success')
+        {
+            $commitState = 'success'
+            $commitDescription = 'Generated changes committed with bound provenance.'
         }
         else
         {
@@ -768,7 +760,7 @@ if ($Mode -ceq 'Complete')
             $commitDescription = 'Patch production or trusted generated commit failed.'
         }
 
-        if ($env:APPROVE_RESULT -ceq 'success')
+        if ($commitState -ceq 'success' -and $env:APPROVE_RESULT -ceq 'success')
         {
             $approvalState = 'success'
             $approvalDescription = 'Approval policy evaluated; human review requirements remain.'
@@ -793,9 +785,9 @@ $context = Get-PullRequestAutomationContext -RunId $runId -RunAttempt $attempt -
 if ($Mode -ceq 'Prepare')
 {
     Write-Output -InputObject $context.Reason
-    Write-AutomationOutput -Name 'applicable' -Value $context.Applicable.ToString().ToLowerInvariant()
     if (-not $context.Applicable)
     {
+        Write-AutomationOutput -Name 'patch-state' -Value 'not-applicable'
         return
     }
 
@@ -803,8 +795,7 @@ if ($Mode -ceq 'Prepare')
     Set-PullRequestAutomationStatus -Context $context -Name $script:dependabotStatusName -State 'pending' -Description 'Verifying complete commit origin.'
     if (-not $context.PatchReady)
     {
-        Write-AutomationOutput -Name 'patch-ready' -Value 'false'
-        Write-AutomationOutput -Name 'has-changes' -Value 'false'
+        Write-AutomationOutput -Name 'patch-state' -Value 'unavailable'
         return
     }
 
@@ -815,11 +806,15 @@ if ($Mode -ceq 'Prepare')
         throw $artifact.Reason
     }
 
-    $directory = Join-Path -Path $env:RUNNER_TEMP -ChildPath 'pr-metrics-patch'
-    $null = New-Item -ItemType Directory -Path $directory -Force
-    [System.IO.File]::WriteAllBytes((Join-Path -Path $directory -ChildPath 'generated-changes.patch'), $artifact.Bytes)
-    Write-AutomationOutput -Name 'patch-ready' -Value 'true'
-    Write-AutomationOutput -Name 'has-changes' -Value ($artifact.Bytes.Length -ne 0).ToString().ToLowerInvariant()
+    if ($artifact.Bytes.Length -eq 0)
+    {
+        Write-AutomationOutput -Name 'patch-state' -Value 'empty'
+        return
+    }
+
+    $patch = Join-Path -Path $env:RUNNER_TEMP -ChildPath 'generated-changes.patch'
+    [System.IO.File]::WriteAllBytes($patch, $artifact.Bytes)
+    Write-AutomationOutput -Name 'patch-state' -Value 'changes'
     return
 }
 
@@ -835,6 +830,11 @@ if (-not $context.Applicable)
     throw $context.Reason
 }
 
+if (-not $context.PatchReady)
+{
+    throw 'Update Code did not successfully produce a patch.'
+}
+
 if ($Mode -ceq 'Generate')
 {
     $patch = Join-Path -Path $env:RUNNER_TEMP -ChildPath 'pr-metrics-patch/generated-changes.patch'
@@ -843,6 +843,7 @@ if ($Mode -ceq 'Generate')
     Write-AutomationOutput -Name 'provenance-path' -Value $result.ProvenancePath
     return
 }
+
 if ($Mode -ceq 'Evaluate')
 {
     $eligibility = Get-PullRequestApprovalEligibility -Context $context

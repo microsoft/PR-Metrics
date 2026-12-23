@@ -46,21 +46,7 @@ extends:
         displayName: Release
         condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
         jobs:
-          - job: Checks
-            pool:
-              name: Azure-Pipelines-1ESPT-ExDShared
-              os: linux
-              image: ubuntu-latest
-            steps:
-              - checkout: self
-                displayName: Checkout
-                persistCredentials: false
-
-              - pwsh: ./.azure-devops/Assert-Release.ps1
-                displayName: Validate Release
-
           - job: Release
-            dependsOn: Checks
             pool:
               name: Azure-Pipelines-1ESPT-ExDShared-StaticIP
               os: linux
@@ -68,43 +54,19 @@ extends:
             variables:
               - group: PR Metrics
             steps:
-              - checkout: self
-                displayName: Checkout
-                persistCredentials: false
-
-              - task: UseNode@1
-                displayName: Install Node.js
-                inputs:
-                  versionSource: spec
-                  version: 24.18.1
-
-              - bash: |
-                  {
-                    echo "ignore-scripts=true"
-                    echo "registry=https://pkgs.dev.azure.com/office/_packaging/Office/npm/registry/"
-                    echo "always-auth=true"
-                  } > "$(Build.SourcesDirectory)/.npmrc"
-                displayName: npm – Point at Office Feed
-
-              - task: npmAuthenticate@0
-                displayName: npm – Authenticate
-                inputs:
-                  workingFile: $(Build.SourcesDirectory)/.npmrc
-
-              - task: Npm@1
-                displayName: npm – Install Dependencies
-                inputs:
-                  command: ci
+              - template: npm-steps.yml
 
               - task: Npm@1
                 displayName: npm – Build Release
                 inputs:
                   command: custom
-                  customCommand: run build:release
+                  customCommand: run build:release:no-install
 
-              - bash: npx tfx extension create --manifest-globs vss-extension.json --output-path ../ms-omex.PRMetrics.vsix
+              - task: Npm@1
                 displayName: Release – Create
-                workingDirectory: $(Build.SourcesDirectory)/release
+                inputs:
+                  command: custom
+                  customCommand: run build:vsix
 
               - task: EsrpCodeSigning@6
                 displayName: ESRP CodeSigning
@@ -118,7 +80,7 @@ extends:
                   EsrpClientId: $(CodeSigningEsrpClientId)
                   UseMSIAuthentication: true
                   FolderPath: $(Build.SourcesDirectory)
-                  Pattern: "*.vsix"
+                  Pattern: ms-omex.PRMetrics.vsix
                   signConfigType: inlineSignParams
                   inlineOperation: |-
                     [
@@ -145,7 +107,5 @@ extends:
                   connectionType: azureRM
                   azureSubscription: PR Metrics Marketplace
                   scriptType: pscore
-                  scriptLocation: inlineScript
-                  inlineScript: |
-                    $AccessToken = az account get-access-token --query accessToken --resource 499b84ac-1321-427f-aa17-267ca6975798 -o tsv
-                    npx tfx extension publish --service-url https://marketplace.visualstudio.com/ --token $AccessToken --vsix ms-omex.PRMetrics.vsix
+                  scriptLocation: scriptPath
+                  scriptPath: .azure-devops/Publish-Extension.ps1

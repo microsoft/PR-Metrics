@@ -132,6 +132,7 @@ out
 .pnp.*
 
 # Project-Specific Settings
+/ms-omex.PRMetrics.vsix
 debug
 release
 typedocs

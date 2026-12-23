@@ -32,12 +32,15 @@ Run `npm install` to obtain dependencies. The checked-in npm configuration files
 ([`.npmrc`][npmrc] and [`src/task/.npmrc`][srctasknpmrc]) do not set a registry.
 By default, npm uses [the public npm registry][npmregistry].
 
-Public GitHub Actions workflows use the public npm registry without feed
-credentials. Azure Pipelines PR validation uses built-in authentication to the
-Azure Artifacts feed in each pipeline's own organization. The pipelines disable
-npm lifecycle scripts during restores. The production
-[Azure Pipelines build template][azuredevopstemplate] and release pipeline
-authenticate to the organization's feed at runtime.
+GitHub Actions uses the public npm registry without feed credentials. The Azure
+PR, production, and release pipelines use the [same npm steps][azurenpmsteps].
+Each job that needs npm installs Node.js and runs `npm ci` once. The `Npm@1`
+task authenticates to an internal feed in Azure Artifacts. The pipelines disable
+npm lifecycle scripts during installation.
+
+Both platforms use `npm run build:vsix` to package the compiled extension. Azure
+Pipelines also uses the local `tfx-cli` package to publish it. Neither operation
+downloads a separate copy of TFX.
 
 During CI/CD builds, `npm ci` resolves dependencies from the lockfile, ensuring
 reproducible builds. Both checked-in `.npmrc` files set
@@ -153,7 +156,7 @@ schema and action pins instead.
 - [Gitleaks][gitleaks] scans for accidentally committed secrets via
   [Super-Linter][superlinter].
 
-[azuredevopstemplate]: https://github.com/microsoft/PR-Metrics/blob/main/.azure-devops/template.yml
+[azurenpmsteps]: ../.azure-devops/npm-steps.yml
 [azurepipelinestasksdk]: https://github.com/microsoft/azure-pipelines-task-lib
 [codeql]: https://codeql.github.com/
 [dependabot]: https://github.com/microsoft/PR-Metrics/blob/main/.github/dependabot.yml

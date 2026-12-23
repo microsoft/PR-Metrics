@@ -1,20 +1,14 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
 
-param(
-    [Parameter(Mandatory)]
-    [int]$Major,
-
-    [Parameter(Mandatory)]
-    [int]$Minor,
-
-    [Parameter(Mandatory)]
-    [int]$Patch
-)
-
 Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
 
-$version = "$Major.$Minor.$Patch"
+$release = Get-Content -LiteralPath '.github/release-version.json' -Raw | ConvertFrom-Json
+$major = [int]$release.major
+$minor = [int]$release.minor
+$patch = [int]$release.patch
+$version = "$major.$minor.$patch"
 
 function Update-FileContent
 {
@@ -46,9 +40,9 @@ $versionJsonReplacement = @{ Pattern = "`"version`": `"$versionPattern`""; Value
 $friendlyNameReplacement = @{ Pattern = "PR Metrics v$versionPattern"; Value = "PR Metrics v$version" }
 $userAgentReplacement = @{ Pattern = "PRMetrics/v$versionPattern"; Value = "PRMetrics/v$version" }
 $versionComponentReplacements = @(
-    @{ Pattern = '"Major": \d+'; Value = "`"Major`": $Major" }
-    @{ Pattern = '"Minor": \d+'; Value = "`"Minor`": $Minor" }
-    @{ Pattern = '"Patch": \d+'; Value = "`"Patch`": $Patch" }
+    @{ Pattern = '"Major": \d+'; Value = "`"Major`": $major" }
+    @{ Pattern = '"Minor": \d+'; Value = "`"Minor`": $minor" }
+    @{ Pattern = '"Patch": \d+'; Value = "`"Patch`": $patch" }
 )
 
 # GitHub Action reference.
@@ -75,9 +69,9 @@ Update-FileContent -Path 'src/task/src/utilities/constants.ts' -Replacements @($
 
 # Release version file. The values represent the next release version, so boost
 # the patch by 1 beyond the version being released.
-$nextPatch = $Patch + 1
+$nextPatch = $patch + 1
 Update-FileContent -Path '.github/release-version.json' -Replacements @(
-    @{ Pattern = '"major": \d+'; Value = "`"major`": $Major" }
-    @{ Pattern = '"minor": \d+'; Value = "`"minor`": $Minor" }
     @{ Pattern = '"patch": \d+'; Value = "`"patch`": $nextPatch" }
 )
+
+"version=$version" >> $env:GITHUB_ENV
