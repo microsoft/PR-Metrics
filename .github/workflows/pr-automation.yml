@@ -9,6 +9,8 @@ on: # zizmor: ignore[dangerous-triggers]
   workflow_run:
     workflows:
       - Build
+    branches-ignore:
+      - main
     types:
       - completed
 
