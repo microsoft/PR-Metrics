@@ -149,6 +149,11 @@ jobs:
         if: *same-repo
         run: |
           git add -A
+          if ($LASTEXITCODE -ne 0)
+          {
+              throw 'Could not stage generated changes.'
+          }
+
           git diff --cached --binary --output="$env:RUNNER_TEMP/generated-changes.patch"
 
       - name: Git – Upload Changes Patch
