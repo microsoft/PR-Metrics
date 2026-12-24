@@ -7,7 +7,7 @@ parameters:
     type: boolean
 
 steps:
-  - template: npm-steps.yml
+  - template: /.azure-devops/npm-steps.yml@self
     parameters:
       fullHistory: ${{ parameters.pullRequest }}
 
