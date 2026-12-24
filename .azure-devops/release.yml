@@ -54,7 +54,7 @@ extends:
             variables:
               - group: PR Metrics
             steps:
-              - template: npm-steps.yml
+              - template: /.azure-devops/npm-steps.yml@self
 
               - pwsh: ./.github/workflow-scripts/Get-ReleaseVersion.ps1
                 displayName: Validate Release Version

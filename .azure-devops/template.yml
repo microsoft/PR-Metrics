@@ -20,7 +20,7 @@ stages:
           os: linux
           image: ubuntu-latest
         steps:
-          - template: npm-steps.yml
+          - template: /.azure-devops/npm-steps.yml@self
 
           - task: Npm@1
             displayName: npm – Lint
@@ -42,7 +42,7 @@ stages:
           os: linux
           image: ubuntu-latest
         steps:
-          - template: test-steps.yml
+          - template: /.azure-devops/test-steps.yml@self
             parameters:
               pullRequest: ${{ not(parameters.production) }}
 
@@ -54,7 +54,7 @@ stages:
           os: windows
           image: windows-latest
         steps:
-          - template: test-steps.yml
+          - template: /.azure-devops/test-steps.yml@self
             parameters:
               pullRequest: ${{ not(parameters.production) }}
 

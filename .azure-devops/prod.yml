@@ -40,6 +40,6 @@ extends:
         enableExclusions: true
         exclusionPatterns: "*.js"
     stages:
-      - template: template.yml
+      - template: /.azure-devops/template.yml@self
         parameters:
           production: true
